@@ -390,7 +390,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Nintendo3DS")
       runtime/rt_zlib_hle.c
       PROPERTIES COMPILE_OPTIONS "-O3;-fomit-frame-pointer;-fdata-sections")
   endif()
-  target_link_options(gow_rt PRIVATE "-Wl,--gc-sections" "-Wl,--wrap=GSPGPU_ImportDisplayCaptureInfo,--wrap=GSPGPU_ReleaseRight,--wrap=GSPGPU_AcquireRight")
+  target_link_options(gow_rt PRIVATE "-Wl,--gc-sections" "-Wl,--wrap=GSPGPU_ImportDisplayCaptureInfo,--wrap=GSPGPU_ReleaseRight,--wrap=GSPGPU_AcquireRight,--wrap=PTMSYSM_ConfigureNew3DSCPU")
   include("${DEVKITPRO}/cmake/Platform/Nintendo3DS.cmake")
   enable_language(ASM)
   target_compile_definitions(gow_rt PRIVATE RT_GE3DS RT_HALF_AUDIO

@@ -47,7 +47,7 @@ int g_one_core;  /* --one-core: translate on the game's core */
 #ifdef RT_PRX_LOADER
 #define DYN_SIZE (1024u << 10)
 #else
-#define DYN_SIZE (448u << 10)
+#define DYN_SIZE (1536u << 10)
 #endif
 #define IDX_COUNT (640u << 10)
 #define NGEO 4096
@@ -957,9 +957,11 @@ static void frame_submit(void) {
     W(GPUREG_FINALIZE, 0x12345678);
     W(GPUREG_FINALIZE, 0x12345678);
     S.cmdbytes = (uint32_t)(cp - g_cmd[g_buf_i]) * 4;
-    j_release();
     const uint64_t t0 = svcGetSystemTick();
     gpu_idle();
+    /* Not before the chip is done with the picture before: the game makes its vertices by turns in two places, and with this
+     * frame read it may write in the one that picture's are in. The chip would draw half of each, or hang on a NaN. */
+    j_release();
     pace();
     S.wait = svcGetSystemTick() - t0;
     stage_free();

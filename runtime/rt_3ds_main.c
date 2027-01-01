@@ -133,6 +133,11 @@ Result __real_GSPGPU_ReleaseRight(void); Result __real_GSPGPU_AcquireRight(u8);
 Result __wrap_GSPGPU_ImportDisplayCaptureInfo(GSPGPU_CaptureInfo *i) { if (rt_home_step) rt_home_step = 3; Result e = __real_GSPGPU_ImportDisplayCaptureInfo(i); if (rt_home_step) rt_home_step = 4; return e; }
 Result __wrap_GSPGPU_ReleaseRight(void) { Result e = __real_GSPGPU_ReleaseRight(); if (rt_home_step) rt_home_step = 5; return e; }
 Result __wrap_GSPGPU_AcquireRight(u8 f) { rt_home_step = 0; return __real_GSPGPU_AcquireRight(f); }
+/* New 3DS: the faster clock without the extra 2 MB cache, here and when libctru asks again after the HOME menu. The chip reads
+ * the models from the game's own memory; a change not noticed at once soon leaves the small cache by itself, but
+ * could stay in that one for seconds, and the chip would draw a mix of old and new. */
+Result __real_PTMSYSM_ConfigureNew3DSCPU(u8 v);
+Result __wrap_PTMSYSM_ConfigureNew3DSCPU(u8 v) { return __real_PTMSYSM_ConfigureNew3DSCPU(v & 1); }
 
 static void watch_leave(const char *why) {
     extern void rt_ui_panel_end(void);
