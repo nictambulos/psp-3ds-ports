@@ -62,11 +62,12 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
 
 ### En Windows (experimental)
 
-1. Instala [devkitPro](https://github.com/devkitPro/installer/releases/latest), el compilador de 3DS, en `C:/devkitPro` y con
-   **3DS Development** marcado. Es lo único que hay que instalar.
-2. Baja **[PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe)** y ábrelo.
+1. Baja **[PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe)** y ábrelo.
    Lleva dentro Python y lo demás.
-3. Elige tu ISO y una carpeta, y pulsa **Crear**. Después copia la carpeta `3ds` a la raíz de la SD.
+2. Elige tu ISO y una carpeta, y pulsa **Crear**.
+3. Si te falta devkitPro, el compilador de 3DS, lo baja de su página oficial y abre su instalador: pulsa *Next* en todo y no
+   cambies la carpeta. Al acabar sigue solo.
+4. Copia la carpeta `3ds` a la raíz de la SD.
 
 - La compilación final con devkitPro para Windows **todavía no se ha probado en un PC real**. Si falla, abre un issue con el texto.
 - No convierte las cinemáticas: el juego las salta. Para tenerlas hace falta Linux, o `instalar.bat JUEGO.iso movies`, que usa
@@ -191,8 +192,8 @@ built for the 3DS, over a runtime that stands in for the PSP.
   hardware yet, and the **`.cia` has not been tested on a real console** (the `.3dsx` has).
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
-  **On Windows:** install [devkitPro](https://github.com/devkitPro/installer/releases/latest) in `C:/devkitPro` with *3DS Development*
-  ticked, then run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).
+  **On Windows:** run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).
+  If devkitPro (the 3DS compiler) is missing, it downloads and opens its official installer: press *Next* on everything.
   No Python or Ubuntu needed. Experimental, and it leaves the movies out. Do not share what it makes: it contains the game's code.
 - **AI use:** Claude (Anthropic), through Claude Code, did the technical work, and other AI assistants took part. I directed it
   and tested on my console.

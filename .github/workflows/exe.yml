@@ -59,3 +59,5 @@ jobs:
           C:/msys64/usr/bin/bash.exe -lc "pacman -Sy --needed --noconfirm cmake make" 2>&1 | Select-Object -Last 4
           New-Item -ItemType Directory C:/devkitPro | Out-Null; New-Item -ItemType Junction -Path C:/devkitPro/msys2 -Target C:/msys64 | Out-Null
       - run: python 3ds/probar_rutas.py C:/devkitPro "$(cygpath -m "$(which gcc)")"
+      - name: devkitPro's installer downloads and opens (here it cannot go on)
+        run: python 3ds/probar_devkitpro.py

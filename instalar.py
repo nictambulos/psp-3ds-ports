@@ -9,7 +9,7 @@
 
 Nothing of the game comes with this program: its code is translated from the disc image and compiled here, on this
 computer, and what comes out is for your own console only. GPL-3.0, see LICENSE and CREDITS.md."""
-import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, traceback, urllib.request, zipfile
+import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, time, traceback, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -104,15 +104,46 @@ def msys(path):
     path = Path(path).resolve().as_posix()
     return "/" + path[0].lower() + path[2:] if path[1:2] == ":" else path
 
+DKP_SETUP = ("https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe", "038a99dc84f1ca0b52e9e0e074a94a3b0672e6d7bf0988563f0ab0812dcbb38d")
+
+def find_devkitpro():
+    places = [os.environ.get("DEVKITPRO_WIN"), *(f"{d}:/devkitPro" for d in "CDEFGH")]
+    return next((Path(d) for d in places if d and (Path(d) / "msys2/usr/bin/pacman.exe").exists()), None)
+
+def get_devkitpro_setup():
+    """devkitPro's own installer, from its makers' page. (Its packages are not to be copied elsewhere: it downloads them itself.)"""
+    url, sha = DKP_SETUP; exe = B / "devkitpro" / url.rsplit("/", 1)[1]
+    if not exe.exists() or hashlib.sha256(exe.read_bytes()).hexdigest() != sha:
+        with urllib.request.urlopen(url, timeout=60) as u: data = u.read()
+        if hashlib.sha256(data).hexdigest() != sha: raise Problem("La descarga de devkitPro no es la esperada; no se usa. / devkitPro's download is not the expected one.")
+        exe.parent.mkdir(parents=True, exist_ok=True); exe.write_bytes(data)
+    return exe
+
+def setup_running():
+    out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    return "devkitproupdater" in out.lower()
+
+def install_devkitpro(log):
+    import ctypes
+    yes = ctypes.windll.user32.MessageBoxW(None, "Falta devkitPro, el compilador de 3DS (gratis, varios GB). Se baja de su página oficial y se abre su instalador: "
+        "pulsa Next en todo, sin cambiar la carpeta C:\\devkitPro. Después esto sigue solo.\n\nThe 3DS compiler, devkitPro, is missing (free, a few GB). "
+        "Its official installer will be downloaded and opened: press Next on everything and keep the folder C:\\devkitPro. Then this goes on by itself.",
+        "PSP Recomp 3DS", 0x40041) == 1  # (OK and Cancel, in front)
+    if not yes: raise Problem("Sin devkitPro no se puede compilar. / devkitPro is needed.")
+    log("Descargando el instalador de devkitPro..."); exe = get_devkitpro_setup()
+    log("Abierto: pulsa Next en todo. Espero a que termine / Opened: press Next on everything. Waiting for it to end...")
+    try: os.startfile(exe, cwd=str(exe.parent))  # (Windows asks for permission)
+    except OSError: raise Problem("No se ha dado permiso al instalador de devkitPro. / devkitPro's installer was not allowed to run.")
+    away = 0
+    while away < 20:  # (it may start a newer copy of itself: it has ended when none is left for a while)
+        time.sleep(1); away = 0 if setup_running() else away + 1
+    return find_devkitpro()
+
 def devkitpro_windows(log=print):
-    drive = os.environ.get("SystemDrive", "C:")
-    dkp = next((Path(d) for d in (os.environ.get("DEVKITPRO_WIN"), drive + "/devkitPro", "D:/devkitPro") if d and (Path(d) / "msys2/usr/bin/pacman.exe").exists()), None)
+    dkp = find_devkitpro() or install_devkitpro(log)
     if not dkp:
-        import webbrowser
-        webbrowser.open("https://github.com/devkitPro/installer/releases/latest")
-        raise Problem("Falta devkitPro, el compilador de 3DS. Se abre su pagina: baja devkitProUpdater, instalalo marcando '3DS Development' "
-                      "(en C:/devkitPro) y vuelve a pulsar Crear.\n\ndevkitPro (the 3DS compiler) is missing. Its page opens: get devkitProUpdater, "
-                      "install it with '3DS Development' ticked (in C:/devkitPro), then press the button again.")
+        raise Problem("devkitPro no se ha terminado de instalar. Pulsa Crear para intentarlo otra vez, o instálalo a mano en C:/devkitPro: "
+                      "https://github.com/devkitPro/installer/releases\n\ndevkitPro was not installed. Press Build to try again, or install it by hand in C:/devkitPro.")
     bins = dkp / "msys2/usr/bin"
     need = ["devkitARM/bin/arm-none-eabi-gcc.exe", "tools/bin/picasso.exe", "libctru/lib/libcitro3d.a", "portlibs/3ds/lib/libpng16.a", "portlibs/3ds/lib/libz.a", "cmake/3DS.cmake"]
     lacks = lambda: [f for f in need if not (dkp / f).exists()] + [t for t in ("cmake.exe", "make.exe") if not (bins / t).exists()]
@@ -288,9 +319,8 @@ def install(iso, out, with_movies=True, only_program=False, jobs=None, step=say)
     iso, out = Path(iso).expanduser().resolve(), Path(out).expanduser().resolve()
     jobs = jobs or max(1, min(os.cpu_count() or 1, 8))
     if FROZEN: unpack(); with_movies = False  # (converting movies needs tools that are only made on Linux)
-    dkp = check()
     if not iso.is_file(): raise Problem(f"No encuentro {iso}")
-    game, files = identify(iso); g = GAMES[game]; dst = out / "3ds" / g["dir"]
+    game, files = identify(iso); dkp = check(); g = GAMES[game]; dst = out / "3ds" / g["dir"]
     step(f"{g['name']} ({game})")
     out.mkdir(parents=True, exist_ok=True)
     disc = dst / g["iso"]; need = 0 if only_program or (disc.exists() and disc.stat().st_size == iso.stat().st_size) else iso.stat().st_size
