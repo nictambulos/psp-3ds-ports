@@ -1,0 +1,21 @@
+; Vertex shader of the movie player (rt_movie3ds.c): rectangles in pixels, texture coordinates in texels.
+.fvec m0, m1          ; to clip space: dot(x y 0 1)
+.fvec t               ; texture scale xy, offset zw
+.constf k(1.0, -0.5, 0.0039215688, 0.0)
+.in ipos v0
+.in iuv v1
+.in icol v2
+.out opos position
+.out otc0 texcoord0
+.out ocol color
+.proc main
+    mov r0.xy, ipos.xyyy
+    mov r0.zw, k.wwwx
+    dp4 opos.x, m0, r0
+    dp4 opos.y, m1, r0
+    mov opos.zw, k.yyyx
+    mul r1.xy, t.xyyy, iuv.xyyy
+    add otc0.xy, t.zwww, r1.xyyy
+    mul ocol, k.zzzz, icol
+    end
+.end

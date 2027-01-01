@@ -1,0 +1,6 @@
+# Toolchain file: devkitARM from $DEVKITPRO (the installer sets it)
+if(NOT DEFINED ENV{DEVKITPRO})
+  message(FATAL_ERROR "Set DEVKITPRO to the devkitPro folder")
+endif()
+set(ENV{DEVKITARM} "$ENV{DEVKITPRO}/devkitARM")
+include("$ENV{DEVKITPRO}/cmake/3DS.cmake")
