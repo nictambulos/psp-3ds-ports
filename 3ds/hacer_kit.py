@@ -23,9 +23,10 @@ def pieces(game, g):
     for m in mods: (gen / ("prx_" + m)).mkdir(exist_ok=True); (gen / ("prx_" + m) / f"prx_{m}_table.c").write_text("")
     art = W / game / "arte"; art.mkdir(parents=True, exist_ok=True); call(sys.executable, I.ROOT / "3ds/arte.py", game, art)
     d = W / game / "b"
-    call("cmake", "-S", I.ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF", f"-DCMAKE_TOOLCHAIN_FILE={I.ROOT / 'cmake/3ds.cmake'}",
+    conf = subprocess.run(["cmake", "-S", I.ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF", f"-DCMAKE_TOOLCHAIN_FILE={I.ROOT / 'cmake/3ds.cmake'}",
          f"-DGAME={game}_fast", f"-DGEN_ROOT={W / 'gen'}", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}", f"-DGOW_COMPAT_ID={game}",
-         f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={art / 'icono.png'}", stdout=subprocess.DEVNULL)
+         f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={art / 'icono.png'}"], capture_output=True, text=True)
+    if conf.returncode: sys.exit("cmake failed:\n" + "\n".join((conf.stdout + conf.stderr).splitlines()[-60:]))
     elf = f"gow_rt_{game}_fast.elf"
     cmds = subprocess.run(["ninja", "-C", d, "-t", "commands", elf], check=True, capture_output=True, text=True).stdout.splitlines()
     link = shlex.split(cmds[-1].split("&&")[1])

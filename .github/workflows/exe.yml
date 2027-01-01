@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-dejavu-core >/dev/null
+          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-dejavu-core ca-certificates curl >/dev/null; cmake --version | head -1; which tar curl
           python3 3ds/hacer_kit.py kit; du -sh kit
       - uses: actions/upload-artifact@v5
         with: { name: kit, path: kit }
