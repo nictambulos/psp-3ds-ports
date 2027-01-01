@@ -9,7 +9,7 @@
 
 Nothing of the game comes with this program: its code is translated from the disc image and compiled here, on this
 computer, and what comes out is for your own console only. GPL-3.0, see LICENSE and CREDITS.md."""
-import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, urllib.request, zipfile
+import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, traceback, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -412,8 +412,15 @@ def window_windows():
     return w
 
 def main():
+    for name in ("stdout", "stderr"):  # (a Windows program without a console has none, unless they go to a file)
+        if getattr(sys, name) is None: setattr(sys, name, open(os.devnull, "w"))
     if FROZEN and sys.argv[1:2] == ["--run"]:  # a step of the translation, in its own process
-        sys.argv = sys.argv[2:]; sys.path.insert(0, str(Path(sys.argv[0]).parent)); runpy.run_path(sys.argv[0], run_name="__main__"); return 0
+        sys.argv = sys.argv[2:]; sys.path.insert(0, str(Path(sys.argv[0]).parent))
+        try: runpy.run_path(sys.argv[0], run_name="__main__"); return 0
+        except SystemExit as e:
+            if isinstance(e.code, str): print(e.code)
+            return e.code if isinstance(e.code, int) else int(e.code is not None)
+        except Exception: traceback.print_exc(file=sys.stdout); return 1
     if WIN and not FROZEN:
         print("En Windows usa PSP-Recomp-3DS.exe: esta en Releases, en la pagina del proyecto. / On Windows use PSP-Recomp-3DS.exe, from the project's Releases page.")
         if len(sys.argv) == 1: input("Enter...")
