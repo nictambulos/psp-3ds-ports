@@ -68,6 +68,7 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
    Lleva dentro Python y lo demás.
 3. Elige tu ISO y una carpeta, y pulsa **Crear**. Después copia la carpeta `3ds` a la raíz de la SD.
 
+- La compilación final con devkitPro para Windows **todavía no se ha probado en un PC real**. Si falla, abre un issue con el texto.
 - No convierte las cinemáticas: el juego las salta. Para tenerlas hace falta Linux, o `instalar.bat JUEGO.iso movies`, que usa
   Ubuntu dentro de Windows (WSL2).
 - El programa no está firmado, así que Windows puede avisar. Su código es este mismo repo y lo fabrica
