@@ -163,7 +163,8 @@ static void uni(uint32_t reg, const float *v, int n) {
 static DVLB_s *g_dvlb;
 static shaderProgram_s g_prog;
 static int u_mvp, u_fogrow, u_tcx, u_k0, u_envu, u_lpos, u_lcol, u_latt, u_bone;
-enum { B_SKIN, B_W2, B_W3, B_W4, B_W5, B_W6, B_W7, B_W8, B_TC16, B_4444, B_LIT, B_POINT, B_ENV, B_VDIF, B_PAL, B_W8B, B_COUNT };
+enum { B_SKIN, B_W2, B_W3, B_W4, B_W5, B_W6, B_W7, B_W8, B_TC16, B_4444, B_LIT, B_POINT, B_ENV, B_VDIF, B_PAL, B_COUNT };
+_Static_assert(B_COUNT <= 15, "the chip sets b15 by itself");
 static uint32_t g_bool[B_COUNT];
 
 /* --- frame ----------------------------------------------------------------------------------- */
@@ -281,7 +282,7 @@ static const VF *vformat(uint32_t vt) {
     f->cfg2 = (uint32_t)f->stride << 16 | n << 28;
     f->perm_lo = perm;
     for (int i = 0; i < f->nw; i++) f->bools |= g_bool[B_SKIN + i];
-    if (wt == 1) f->bools |= g_bool[B_W8B];
+    if (wt == 1) f->bools |= g_bool[B_PAL];  /* (with B_SKIN: weights of 8 bits) */
     if (wt == 3) for (int i = 0; i < f->nw; i++) f->fw[f->nf++] = (uint8_t)(f->owt / 4 + i);
     if (f->tc == 3) for (int i = 0; i < 2; i++) f->fw[f->nf++] = (uint8_t)(f->otc / 4 + i);
     if (f->nrm == 3) for (int i = 0; i < 3; i++) f->fw[f->nf++] = (uint8_t)(f->onrm / 4 + i);
@@ -2723,7 +2724,7 @@ int rt_ge3ds_init(void) {
 #define U(n) u_##n = shaderInstanceGetUniformLocation(vs, #n)
     U(mvp); U(fogrow); U(tcx); U(k0); U(envu); U(lpos); U(lcol); U(latt); U(bone);
 #undef U
-    static const char *const bn[B_COUNT] = { "b_skin", "b_w2", "b_w3", "b_w4", "b_w5", "b_w6", "b_w7", "b_w8", "b_tc16", "b_4444", "b_lit", "b_point", "b_env", "b_vdif", "b_pal", "b_w8b" };
+    static const char *const bn[B_COUNT] = { "b_skin", "b_w2", "b_w3", "b_w4", "b_w5", "b_w6", "b_w7", "b_w8", "b_tc16", "b_4444", "b_lit", "b_point", "b_env", "b_vdif", "b_pal" };
     for (int i = 0; i < B_COUNT; i++) g_bool[i] = 1u << (shaderInstanceGetUniformLocation(vs, bn[i]) - 0x68);
     g_geos = malloc(NGEO * sizeof(Geo));
     g_groups = malloc(NGROUP * sizeof(Group));

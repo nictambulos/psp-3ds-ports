@@ -28,7 +28,9 @@
 .bool b_env
 .bool b_vdif
 .bool b_pal            ; four weights (1 = 4096) and four rows of bone[], for whole people at once
-.bool b_w8b            ; 8-bit unsigned weights (0..128) + 16-bit signed positions (Peace Walker)
+; No sixteenth one: the chip sets b15 by itself (it is the geometry shader's). Until 2027-01-01 it was "8-bit weights", and on
+; the console every model with bones and weights of another kind was torn to pieces; emulators do not do this.
+; b_skin and b_pal together: 8-bit unsigned weights (0..128) + 16-bit signed positions (Peace Walker)
 
 .in ipos v0
 .in inrm v1
@@ -44,35 +46,10 @@
 .proc main
     mov r0, ipos
     mov r1, inrm
-    ifu b_pal
-        mul r7, nib.zzzz, iw0
-        mova a0.xy, iw1.xyyy
-        mul r4, bone[a0.x], r7.xxxx
-        mul r5, bone[a0.x+1], r7.xxxx
-        mul r6, bone[a0.x+2], r7.xxxx
-        mad r4, r7.yyyy, bone[a0.y], r4
-        mad r5, r7.yyyy, bone[a0.y+1], r5
-        mad r6, r7.yyyy, bone[a0.y+2], r6
-        ifu b_w3
-            mova a0.xy, iw1.zwww
-            mad r4, r7.zzzz, bone[a0.x], r4
-            mad r5, r7.zzzz, bone[a0.x+1], r5
-            mad r6, r7.zzzz, bone[a0.x+2], r6
-            mad r4, r7.wwww, bone[a0.y], r4
-            mad r5, r7.wwww, bone[a0.y+1], r5
-            mad r6, r7.wwww, bone[a0.y+2], r6
-        .end
-        dp4 r0.x, r4, ipos
-        dp4 r0.y, r5, ipos
-        dp4 r0.z, r6, ipos
-        dp3 r1.x, r4, inrm
-        dp3 r1.y, r5, inrm
-        dp3 r1.z, r6, inrm
-    .end
     ifu b_skin
         mov r2, ipos
         mov r7, iw0
-        ifu b_w8b
+        ifu b_pal
             mul r7, wsc.xxxx, iw0
             mul r2.xyz, wsc.yyyy, ipos.xyzz
         .end
@@ -101,6 +78,32 @@
         dp3 r1.x, r4, inrm
         dp3 r1.y, r5, inrm
         dp3 r1.z, r6, inrm
+    .else
+        ifu b_pal
+            mul r7, nib.zzzz, iw0
+            mova a0.xy, iw1.xyyy
+            mul r4, bone[a0.x], r7.xxxx
+            mul r5, bone[a0.x+1], r7.xxxx
+            mul r6, bone[a0.x+2], r7.xxxx
+            mad r4, r7.yyyy, bone[a0.y], r4
+            mad r5, r7.yyyy, bone[a0.y+1], r5
+            mad r6, r7.yyyy, bone[a0.y+2], r6
+            ifu b_w3
+                mova a0.xy, iw1.zwww
+                mad r4, r7.zzzz, bone[a0.x], r4
+                mad r5, r7.zzzz, bone[a0.x+1], r5
+                mad r6, r7.zzzz, bone[a0.x+2], r6
+                mad r4, r7.wwww, bone[a0.y], r4
+                mad r5, r7.wwww, bone[a0.y+1], r5
+                mad r6, r7.wwww, bone[a0.y+2], r6
+            .end
+            dp4 r0.x, r4, ipos
+            dp4 r0.y, r5, ipos
+            dp4 r0.z, r6, ipos
+            dp3 r1.x, r4, inrm
+            dp3 r1.y, r5, inrm
+            dp3 r1.z, r6, inrm
+        .end
     .end
     dp4 opos.x, mvp[0], r0
     dp4 opos.y, mvp[1], r0
@@ -206,7 +209,7 @@
 ; weights 5 to 8
 .proc many
     mov r8, iw1
-    ifu b_w8b
+    ifu b_pal
         mul r8, wsc.xxxx, iw1
     .end
     ifu b_w5
