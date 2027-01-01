@@ -456,6 +456,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--linear-kb") && i + 1 < argc) rt_ge3ds_leave_linear((uint32_t)atoi(argv[++i]) * 1024);
         else if (!strcmp(argv[i], "--one-core")) g_one_core = 1;
 #ifdef __3DS__
+        else if (!strcmp(argv[i], "--cierre")) { extern int g_crash_test; g_crash_test = 1; }
         else if (!strcmp(argv[i], "--copy-mem")) { extern void rt_ge3ds_copy_mem(void); rt_ge3ds_copy_mem(); printf("[prueba] modelos por copia\n"); }
         else if (!strcmp(argv[i], "--home") && i + 1 < argc) { extern int rt_home_test; rt_home_test = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--cuelga") && i + 1 < argc) { extern int g_hang_test; g_hang_test = atoi(argv[++i]); }

@@ -102,7 +102,7 @@ static void map_pages(void) {
     for (uint32_t i = 0; have && i < RAM_SIZE >> 12; i++) {
         const uint32_t pa = va_to_pa((const void *)(RAM_LO + (i << 12)), 0);
         if (pa - 0x20000000u < 0x08000000u) { g_pa[i] = pa; pieces += pa != last + 0x1000; last = pa; }
-        else bad++;
+        else { if (!bad) printf("[ge3ds] pagina %08lX fuera del alcance del chip: fisica %08lX\n", (unsigned long)(RAM_LO + (i << 12)), (unsigned long)pa); bad++; }
     }
     g_direct = have && !bad && !g_copy_mem;
     const Result res = svcFlushProcessDataCache(CUR_PROCESS_HANDLE, RAM_LO, 4096);
@@ -2616,6 +2616,7 @@ static void job(uint32_t list, uint32_t stall) {
 }
 static void worker(void *arg) {
     (void)arg;
+    { extern void rt_3ds_catch(void); rt_3ds_catch(); }
     __asm__ volatile("vmsr fpscr, %0" : : "r"(0x03000000u));  /* as in main() */
     for (;;) {
         LightEvent_Wait(&J.go);

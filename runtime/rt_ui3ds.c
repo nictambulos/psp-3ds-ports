@@ -744,9 +744,12 @@ void rt_ui_panel(void) {
     panel_apply_perf();
     g_hidden = 1;
     g_light_hold = 0;
-    if (!g_lcd && R_SUCCEEDED(gspLcdInit())) { g_lcd = 1; gspLcdExit(); }
+    /* The Old 2DS is one panel behind two windows, with one light, the bottom's: without it both would be dark */
+    extern int rt_3ds_model(void);
+    const int one_light = rt_3ds_model() == 3;
+    if (!g_lcd && !one_light && R_SUCCEEDED(gspLcdInit())) { g_lcd = 1; gspLcdExit(); }
     if (g_lcd) { static int once; if (!once) { once = 1; atexit(rt_ui_panel_end); } }  /* (never left dark, whatever way it ends) */
-    printf("[ui] pantalla de abajo negra, luz %s\n", g_lcd ? "apagada" : "sin control");
+    printf("[ui] pantalla de abajo negra, luz %s\n", g_lcd ? "apagada" : one_light ? "encendida (Old 2DS: es la misma que la de arriba)" : "sin control");
 }
 static struct { Thread th; LightEvent go; volatile int busy; float fps, ms; uint32_t sec, btns; int tried; } PT;
 /* the system takes the screens (1) or gives them back (0) */

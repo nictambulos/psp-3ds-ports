@@ -34,6 +34,7 @@ def convert(elf, smdh=b""):
         if kind != 9 or not heads[info][2] & 2: continue  # REL, of something that is loaded
         symbols = heads[link][4]
         for a, i in struct.iter_unpack("<II", elf[off:off + size]):
+            if not heads[info][3] <= a < heads[info][3] + heads[info][5]: continue  # left over from what the linker took out
             t = i & 255
             if t not in (2, 38, 3, 41, 42, 107): continue  # ABS32 and TARGET1; REL32, TARGET2, PREL31 and TLS_IE32
             _, value, _, sinfo, _, sect = struct.unpack_from("<IIIBBH", elf, symbols + (i >> 8) * 16)

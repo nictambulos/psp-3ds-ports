@@ -65,6 +65,37 @@ static void log_flush(void) {
     LightLock_Unlock(&one);
 }
 void rt_log_flush_now(void) { fflush(stdout); fflush(stderr); log_flush(); }
+
+/* A crash is written to the log at once: which console, what failed and where (addresses are those of the .elf). Otherwise
+ * the last seconds before it, which are not in the card yet, would be lost with it. */
+static u8 g_crash_stack[16 << 10] __attribute__((aligned(8)));
+static ERRF_ExceptionData g_crash_data;
+static void ring_put(const char *b, uint32_t n) { for (uint32_t i = 0; i < n && g_rin - g_rout < sizeof(g_ring); i++) { g_ring[g_rin % sizeof(g_ring)] = b[i]; __dmb(); g_rin++; } }
+static __attribute__((noreturn)) void crash_handler(ERRF_ExceptionInfo *x, CpuRegisters *r) {
+    static char b[900];
+    static volatile int again;
+    if (!again++) {
+        static const char *const kind[4] = { "salto a memoria invalida", "lectura o escritura invalida", "instruccion desconocida", "coma flotante" };
+        int n = snprintf(b, sizeof(b), "\n[CIERRE] %s, estado %08lX, direccion %08lX\n[CIERRE] pc %08lX lr %08lX sp %08lX cpsr %08lX nucleo %ld\n[CIERRE]",
+                         x->type < 4 ? kind[x->type] : "?", (unsigned long)x->fsr, (unsigned long)x->far, (unsigned long)r->pc, (unsigned long)r->lr,
+                         (unsigned long)r->sp, (unsigned long)r->cpsr, (long)svcGetProcessorID());
+        for (int i = 0; i < 13; i++) n += snprintf(b + n, sizeof(b) - (size_t)n, " r%d=%08lX", i, (unsigned long)r->r[i]);
+        /* return addresses: what looks like code in the stack */
+        MemInfo mi; PageInfo pi;
+        n += snprintf(b + n, sizeof(b) - (size_t)n, "\n[CIERRE] pila");
+        if (!(r->sp & 3) && R_SUCCEEDED(svcQueryMemory(&mi, &pi, r->sp)) && mi.perm & MEMPERM_READ) {
+            const u32 *p = (const u32 *)r->sp, *e = (const u32 *)(mi.base_addr + mi.size);
+            MemInfo code; int k = 0;
+            if (R_SUCCEEDED(svcQueryMemory(&code, &pi, (u32)crash_handler)))
+                for (int i = 0; i < 512 && p < e && k < 16; i++, p++) if (*p - code.base_addr < code.size) { n += snprintf(b + n, sizeof(b) - (size_t)n, " %08lX", (unsigned long)*p); k++; }
+        }
+        n += snprintf(b + n, sizeof(b) - (size_t)n, "\n");
+        ring_put(b, (uint32_t)n);
+        log_flush();
+    }
+    ERRF_ExceptionHandler(x, r);
+}
+void rt_3ds_catch(void) { threadOnException((ExceptionHandler)crash_handler, g_crash_stack + sizeof(g_crash_stack), &g_crash_data); }  /* for the thread that calls it */
 static void log_thread(void *arg) { (void)arg; for (int i = 0; !g_logstop; i++) { svcSleepThread(250000000); if (i % 20 == 19 || g_rin - g_rout > 8192) log_flush(); } }
 static ssize_t tee_write(struct _reent *r, void *fd, const char *buf, size_t len) {
     if (g_log >= 0) {
@@ -89,6 +120,7 @@ static volatile const char *g_watch_phase = "boot";
 static Thread g_watchth;
 static volatile int g_watch_over;  /* the game has ended */
 int g_hang_test;  /* --cuelga F: tests, the game's thread stops at frame F */
+int g_crash_test;
 void rt_watch_frame(uint64_t f) { g_watch_frame = f; }
 void rt_watch_mark(const char *phase) { g_watch_phase = phase ? phase : "-"; }
 
@@ -269,6 +301,17 @@ static void load_pw_cfg(void) {
 }
 #endif
 
+/* 0 Old 3DS, 1 XL, 2 New 3DS, 3 Old 2DS, 4 New 3DS XL, 5 New 2DS XL, -1 not known */
+int rt_3ds_model(void) {
+    static int m = -2;
+    if (m == -2) {
+        u8 v = 0;
+        m = -1;
+        if (R_SUCCEEDED(cfguInit())) { if (R_SUCCEEDED(CFGU_GetSystemModel(&v))) m = v; cfguExit(); }
+    }
+    return m;
+}
+
 int main(void) {
     osSetSpeedupEnable(true);
     gfxInitDefault();
@@ -284,6 +327,13 @@ int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 1024);
     printf("PSP Recomp (Old 3DS) " RT_COMPAT_ID "\nbuild " __DATE__ " " __TIME__ "\n");
     printf("Salir: boton HOME. Registro: log.txt\n");
+    {
+        static const char *const model[] = { "Old 3DS", "Old 3DS XL", "New 3DS", "Old 2DS", "New 3DS XL", "New 2DS XL" };
+        const int m = rt_3ds_model();
+        printf("[3DS] consola: %s, abierto como %s, memoria de programas %lu KB (tipo %lu)\n", m >= 0 && m < 6 ? model[m] : "?", envIsHomebrew() ? "3dsx" : "cia",
+               (unsigned long)osGetMemRegionSize(MEMREGION_APPLICATION) / 1024, (unsigned long)*(vu8 *)0x1FF80030);
+    }
+    rt_3ds_catch();
     { extern void rt_page_report(void); rt_page_report(); }
     printf("[3DS] heap %lu KB, lineal libre %lu KB\n", (unsigned long)envGetHeapSize() / 1024, (unsigned long)linearSpaceFree() / 1024);
 #ifdef RT_PRX_LOADER

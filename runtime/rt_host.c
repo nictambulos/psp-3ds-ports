@@ -495,6 +495,7 @@ int rt_host_present(uint64_t frame, uint32_t addr, uint32_t stride, uint32_t for
             aptJumpToHomeMenu();
         }
     }
+    { extern int g_crash_test; if (g_crash_test && frame == 300) *(volatile int *)4 = 1; }  /* --cierre */
     { extern int g_hang_test; if (g_hang_test && frame == (uint64_t)g_hang_test) for (;;) __asm__ volatile(""); }
     if (g3ds_burn) { const u64 b = svcGetSystemTick(); while (svcGetSystemTick() - b < (u64)g3ds_burn * 268112) {} }
     rt_audio_advance(k_now);

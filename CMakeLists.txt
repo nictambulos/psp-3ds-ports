@@ -379,6 +379,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Nintendo3DS")
       set_source_files_properties(${COLD_SRCS} PROPERTIES COMPILE_OPTIONS "-Os")
     endif()
   endif()
+  set(GOW_GAME_OPT "" CACHE STRING "Compiler options for the recompiled code of the game, after the others (tests)")
+  if(GOW_GAME_OPT)
+    set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "${GOW_GAME_OPT}")
+  endif()
   if(GAME MATCHES "^(PSP_MULTI|ULES01372)")
     set_source_files_properties(
       runtime/rt_interp.c
