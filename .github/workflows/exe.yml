@@ -21,7 +21,9 @@ jobs:
       - run: python 3ds/hacer_exe.py
       - name: The programs inside run
         run: |
-          cd build/exe/bin && ls -la && ./makerom.exe 2>&1 | head -3; ./bannertool.exe 2>&1 | head -3; ./gow_disc.exe 2>&1 | head -3; echo | ./musica.exe nothing.iso; echo "musica $?"
+          cd build/exe/bin; ls -la; set +e +o pipefail  # (without arguments they show how they are used and give an error)
+          for t in makerom bannertool gow_disc; do ./$t.exe > out.txt 2>&1; echo "$t $?"; head -3 out.txt; [ -s out.txt ] || exit 1; done
+          echo | ./musica.exe nothing.iso; r=$?; echo "musica $r"; rm -f out.txt; [ $r -lt 100 ]
       - name: The .exe starts, and each of its steps does
         run: |
           set -e
