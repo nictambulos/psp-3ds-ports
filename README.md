@@ -60,18 +60,19 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
 **Necesitas:** una Old 3DS con [Luma3DS](https://github.com/LumaTeam/Luma3DS) y el Homebrew Launcher, haber pasado
 [DSP1](https://github.com/zoogie/DSP1) una vez (para el sonido), la ISO de **tu** juego y un PC con Linux o Windows.
 
-### En Windows (experimental, sin probar en un PC real)
+### En Windows (experimental)
 
-1. Descarga el repo con **Code > Download ZIP** y **extráelo entero**.
-2. Haz doble clic en **`instalar.bat`**, no en `instalar.py`, y elige tu ISO.
-3. Si te falta Ubuntu (WSL2), te ofrece instalarlo. Reinicia, abre *Ubuntu* una vez para crear tu usuario y vuelve a abrir
-   `instalar.bat`. Él instala el resto; te pedirá tu clave de Ubuntu.
-4. El resultado queda en la carpeta `salida`. Copia su carpeta `3ds` a la raíz de la SD.
+1. Instala [devkitPro](https://github.com/devkitPro/installer/releases/latest), el compilador de 3DS, en `C:/devkitPro` y con
+   **3DS Development** marcado. Es lo único que hay que instalar.
+2. Baja **[PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe)** y ábrelo.
+   Lleva dentro Python y lo demás.
+3. Elige tu ISO y una carpeta, y pulsa **Crear**. Después copia la carpeta `3ds` a la raíz de la SD.
 
-Para ir rápido deja fuera las cinemáticas. Si las quieres: `instalar.bat JUEGO.iso movies`.
-
-Si devkitPro no deja descargar su instalador, se abre su página: guarda `install-devkitpro-pacman` junto a `instalar.bat` y
-ábrelo otra vez. Si algo falla, abre un issue con el texto de la ventana.
+- No convierte las cinemáticas: el juego las salta. Para tenerlas hace falta Linux, o `instalar.bat JUEGO.iso movies`, que usa
+  Ubuntu dentro de Windows (WSL2).
+- El programa no está firmado, así que Windows puede avisar. Su código es este mismo repo y lo fabrica
+  [GitHub](.github/workflows/exe.yml), a la vista.
+- Trabaja en `C:/psp-3ds-ports`, que ocupa varios GB mientras compila. Puedes borrarla al acabar.
 
 ### En Linux
 
@@ -189,7 +190,9 @@ built for the 3DS, over a runtime that stands in for the PSP.
   hardware yet, and the **`.cia` has not been tested on a real console** (the `.3dsx` has).
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
-  **On Windows, extract the whole ZIP and open `instalar.bat`** (experimental, uses WSL2, not yet tested on a real PC). Do not share what it makes: it contains the game's code.
+  **On Windows:** install [devkitPro](https://github.com/devkitPro/installer/releases/latest) in `C:/devkitPro` with *3DS Development*
+  ticked, then run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).
+  No Python or Ubuntu needed. Experimental, and it leaves the movies out. Do not share what it makes: it contains the game's code.
 - **AI use:** Claude (Anthropic), through Claude Code, did the technical work, and other AI assistants took part. I directed it
   and tested on my console.
 - Based on **[gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp)** by DrummingBird1, and published under the same

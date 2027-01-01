@@ -14,8 +14,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install "pyinstaller>=6.11,<7" pillow && gcc --version && cmake --version && ninja --version
       - run: python 3ds/hacer_exe.py
@@ -38,10 +38,10 @@ jobs:
           Get-Process PSP-Recomp-3DS | Format-Table Id,MainWindowTitle
           if (-not (Get-Process PSP-Recomp-3DS | Where-Object MainWindowTitle -eq 'PSP Recomp 3DS')) { exit 1 }
           Get-Process PSP-Recomp-3DS | Stop-Process
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: PSP-Recomp-3DS, path: "dist/*.exe\nventana.png", if-no-files-found: warn }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: bin, path: build/exe/bin }
   compilador:
     # devkitPro's own Windows compiler, with a program that has nothing of a game
@@ -49,10 +49,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { name: bin, path: build/exe/bin }
       - name: Install devkitPro
         shell: pwsh

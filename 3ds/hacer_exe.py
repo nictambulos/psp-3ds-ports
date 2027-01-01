@@ -22,7 +22,7 @@ run("cmake", "--build", W / "pc", "--target", "gow_disc", "at3_standalone")
 shutil.copy(W / "pc/gow_disc.exe", BIN)
 at3 = next((W / "pc").rglob("libat3_standalone.a")); shim = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/at3shim'}"]
 deps = next(p for p in (ROOT / "build").rglob("at3_decoders.h")).parent
-run("g++", "-O2", "-std=c++17", "-static", *shim, f"-I{deps}", f"-I{deps.parent}", "-o", BIN / "musica.exe", "tools/music3ds/convert.cpp", "runtime/rt_at3dec.cpp", at3)
+run("g++", "-O2", "-std=gnu++17", "-static", *shim, f"-I{deps}", f"-I{deps.parent}", "-o", BIN / "musica.exe", "tools/music3ds/convert.cpp", at3)
 for f in subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines():
     if f.startswith(("docs/", ".git", "re/scripts/")): continue
     (REPO / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ROOT / f, REPO / f)

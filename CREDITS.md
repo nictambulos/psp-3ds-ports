@@ -18,6 +18,9 @@ música adaptadas, e instalador. Se ha quitado su lanzador para Windows y su doc
 | [makerom](https://github.com/3DSGuy/Project_CTR) v0.19.0 | Hacer el `.cia` | MIT |
 | [bannertool](https://github.com/carstene1ns/3ds-bannertool) v1.2.3 | Icono y banner | MIT |
 
+`PSP-Recomp-3DS.exe` lleva dentro makerom, bannertool, Python (PSF), Pillow (MIT-CMU), el arranque de PyInstaller (GPL-2.0 con excepción) y dos
+herramientas hechas con el código de este repo, PPSSPP, FFmpeg, libkirk y libchdr. Su código fuente es este repo y los enlaces de arriba.
+
 OpenH264 implementa H.264, que puede estar sujeto a patentes en algunos países.
 
 ## Hay que tenerlo instalado
