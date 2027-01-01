@@ -72,7 +72,7 @@ static u8 g_crash_stack[16 << 10] __attribute__((aligned(8)));
 static ERRF_ExceptionData g_crash_data;
 static void ring_put(const char *b, uint32_t n) { for (uint32_t i = 0; i < n && g_rin - g_rout < sizeof(g_ring); i++) { g_ring[g_rin % sizeof(g_ring)] = b[i]; __dmb(); g_rin++; } }
 static __attribute__((noreturn)) void crash_handler(ERRF_ExceptionInfo *x, CpuRegisters *r) {
-    static char b[900];
+    static char b[6000];
     static volatile int again;
     if (!again++) {
         static const char *const kind[4] = { "salto a memoria invalida", "lectura o escritura invalida", "instruccion desconocida", "coma flotante" };
@@ -92,6 +92,21 @@ static __attribute__((noreturn)) void crash_handler(ERRF_ExceptionInfo *x, CpuRe
         n += snprintf(b + n, sizeof(b) - (size_t)n, "\n");
         ring_put(b, (uint32_t)n);
         log_flush();
+#ifdef RT_IDENTITY_MEM
+        /* then what the registers point to in the game's memory, and the game's own stack */
+        n = 0;
+        for (int i = 0; i < 14; i++) {
+            const u32 at = (i < 13 ? r->r[i] : k_cur ? k_cur->ctx.r[29] : 0) & ~3u;
+            int seen = i == 10;  /* (the processor's state) */
+            for (int k = 0; k < i && i < 13; k++) seen |= (r->r[k] & ~3u) == at;
+            if (seen || at - 0x08800000u >= 0x01800000u - 512) continue;
+            n += snprintf(b + n, sizeof(b) - (size_t)n, i < 13 ? "[CIERRE] r%d" : "[CIERRE] pila del juego", i);
+            for (int k = 0; k < (i < 13 ? 32 : 64); k++) n += snprintf(b + n, sizeof(b) - (size_t)n, " %lX", (unsigned long)((const u32 *)at)[k]);
+            n += snprintf(b + n, sizeof(b) - (size_t)n, "\n");
+        }
+        ring_put(b, (uint32_t)n);
+        log_flush();
+#endif
     }
     ERRF_ExceptionHandler(x, r);
 }

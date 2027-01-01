@@ -30,9 +30,13 @@ fabrica todo en tu ordenador a partir de **tu propia ISO**.
 Lo que **falla o no está comprobado**:
 
 - Ningún juego se ha terminado en la consola. Habrá cuelgues más adelante: guarda seguido.
-- En God of War el stick puede gastar magia solo en algún momento, y hubo un cierre en una pelea que no está resuelto.
+- En God of War el stick puede gastar magia solo en algún momento.
+- Una persona avisó de que, en su Old 3DS, God of War se veía roto y se cerraba en la primera pelea. Lo primero está corregido. El
+  cierre se evita, pero **su origen no se conoce** y no se ha podido repetir fuera de su consola. Si se cierra, manda el archivo
+  `log.txt` de la carpeta del juego en la SD: ahora dice por qué.
 - Salir con HOME se quedaba colgado. Hay un arreglo, **todavía sin confirmar en la consola**.
-- El `.cia` **no se ha probado en una consola real**. El `.3dsx` sí: si dudas, usa ese.
+- El `.cia` arranca en una Old 3DS real (God of War, por el aviso de arriba), pero está menos probado que el `.3dsx`: si dudas, usa ese.
+- En una **Old 2DS** la pantalla de abajo no se apaga, porque comparte la luz con la de arriba. Hecho sin tener una: sin probar.
 - Hay recortes gráficos hechos a propósito (menos resolución interna y menos detalle a lo lejos) para llegar a esa velocidad.
 - La pantalla de abajo queda en negro con la luz apagada, también a propósito: ahorra trabajo y batería.
 
@@ -187,7 +191,10 @@ built for the 3DS, over a runtime that stands in for the PSP.
 - **Metal Gear Solid: Peace Walker (ULES01372)**: **far less mature than God of War**. Only the tutorial area has been tested,
   at 19 to 20 fps.
 - Neither game has been finished on the console. Expect crashes and save often. The fix for leaving with HOME is not confirmed on
-  hardware yet, and the **`.cia` has not been tested on a real console** (the `.3dsx` has).
+  hardware yet, and the `.cia` is less tested than the `.3dsx`.
+- Somebody reported broken characters and a crash in God of War's first fight on an Old 3DS. The characters are fixed. The crash is
+  worked around, but **its cause is not known**: it never happened outside that console. If it closes, please send `log.txt` from
+  the game's folder on the SD card.
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
   **On Windows:** run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).

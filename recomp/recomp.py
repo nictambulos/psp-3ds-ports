@@ -378,6 +378,7 @@ def main() -> int:
     gen = sorted(generated)
     # Functions the runtime provides (e.g. a context switch that static code cannot express)
     game_id = Path(args.elf).name.split("_")[0]
+    disc_id = game_id
     rt_cfg = json.loads((Path(__file__).parent / "runtime_funcs.json").read_text(encoding="utf-8"))
     runtime_funcs = {int(a, 16): call for a, call in rt_cfg.get(game_id, {}).items()}
     # A build runtime_funcs.json doesn't list (a regional release): find its context switch by its code
@@ -408,7 +409,8 @@ def main() -> int:
         # appears in the image, which lets the rest be compiled tighter.
         taken = {v for _h, _l, v in mod.hilo_values} | set(mod.addr32_values.values()) | {entry}
         emitfast.generate(out, put, {e: funcs[e] for e in gen}, prog, stubs, runtime_funcs,
-                          set(gen) if extra_entries else {v for v in taken if t_lo <= v < t_hi}, CHUNK)
+                          set(gen) if extra_entries else {v for v in taken if t_lo <= v < t_hi}, CHUNK,
+                          {int(a, 16): v for a, v in rt_cfg.get(disc_id + "_checks", {}).items()})
     else:
         put("funcs.h",
             "#pragma once\n#include \"psp_rt.h\"\n"

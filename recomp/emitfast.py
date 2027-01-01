@@ -1394,7 +1394,7 @@ def mark_odd(funcs, runtime_funcs, game_id):
     print(f"fast emitter: {n} functions translate their pointers")
 
 
-def generate(out, put, fninfos, prog, stubs, runtime_funcs, taken, chunk):
+def generate(out, put, fninfos, prog, stubs, runtime_funcs, taken, chunk, checks=None):
     global ANY_CALLED
     ANY_CALLED = len(taken) >= len(fninfos)
     """Writes code_*.c, stubs.c, table.c and funcs.h for the fast runtime. Returns the emitter's statistics."""
@@ -1433,7 +1433,11 @@ def generate(out, put, fninfos, prog, stubs, runtime_funcs, taken, chunk):
     def text(e):
         f = funcs[e]
         if f.runtime: return f"/* provided by the runtime */\n{em.proto(f)} {{ c->r[4] = r4; c->r[5] = r5; {f.runtime}; return c->r[2]; }}\n"
-        return f"/* {f.name} */\n" + em.emit(f)
+        t = f"/* {f.name} */\n" + em.emit(f)
+        for old, new in (checks or {}).get(e, []):  # (runtime_funcs.json, "<game>_checks")
+            if t.count(old) != 1: raise SystemExit(f"fast emitter: the check of {e:08X} has no place: {old}")
+            t = t.replace(old, new)
+        return t
     put("funcs.h", "#pragma once\n#include \"psp_fast.h\"\n" + "".join(em.proto(funcs[e]) + ";\n" for e in gen)
         + "".join(f"{em.proto(funcs[s])}; /* {v[1]}::{v[2]} */\n" for s, v in sorted(stubs.items())))
     names = {f"code_{n // chunk:03d}.c": gen[n:n + chunk] for n in range(0, len(gen), chunk)}

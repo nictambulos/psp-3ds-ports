@@ -56,7 +56,10 @@ def run(cmd, log, **kw):
         code = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, cwd=kw.pop("cwd", ROOT), **kw).returncode
     if code:
         tail = "\n".join(path.read_text(errors="replace").splitlines()[-15:])
-        raise Problem(f"Ha fallado un paso ({log}). Registro completo: {path}\n\n{tail}")
+        code &= 0xFFFFFFFF
+        why = " (a Windows le falta un archivo que ese programa necesita)" if code == 0xC0000135 else ""
+        with open(path, "a", encoding="utf-8") as f: f.write(f"\n[código de salida {code:X}{why}]\n")
+        raise Problem(f"Ha fallado un paso ({log}), código {code:X}{why}. Registro completo: {path}\n\n{tail}")
 
 # --- the disc image ---
 def files_of(iso):
