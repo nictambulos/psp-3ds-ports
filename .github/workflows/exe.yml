@@ -1,0 +1,67 @@
+# Makes PSP-Recomp-3DS.exe on Windows and tests it. No game is used: there is none here.
+name: exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [exe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "pyinstaller>=6.11,<7" pillow && gcc --version && cmake --version && ninja --version
+      - run: python 3ds/hacer_exe.py
+      - name: The programs inside run
+        run: |
+          cd build/exe/bin && ls -la && ./makerom.exe 2>&1 | head -3; ./bannertool.exe 2>&1 | head -3; ./gow_disc.exe 2>&1 | head -3; echo | ./musica.exe nothing.iso; echo "musica $?"
+      - name: The .exe starts, and each of its steps does
+        run: |
+          set -e
+          ./dist/PSP-Recomp-3DS.exe --help | head -5
+          mkdir art && ./dist/PSP-Recomp-3DS.exe --run 3ds/arte.py ULES01372 art && ls -la art
+          for s in recomp/recomp.py tools/recomp_prx.py; do ./dist/PSP-Recomp-3DS.exe --run $s --help | head -2; done
+          head -c 100000 /dev/zero > bad.iso; if ./dist/PSP-Recomp-3DS.exe bad.iso out; then exit 1; else echo "refused, as it should"; fi
+      - name: Its window opens
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/PSP-Recomp-3DS.exe -PassThru; Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = New-Object Drawing.Bitmap 1024,768; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd/ventana.png")
+          Get-Process PSP-Recomp-3DS | Format-Table Id,MainWindowTitle
+          if (-not (Get-Process PSP-Recomp-3DS | Where-Object MainWindowTitle -eq 'PSP Recomp 3DS')) { exit 1 }
+          Get-Process PSP-Recomp-3DS | Stop-Process
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: PSP-Recomp-3DS, path: "dist/*.exe\nventana.png", if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        with: { name: bin, path: build/exe/bin }
+  compilador:
+    # devkitPro's own Windows compiler, with a program that has nothing of a game
+    needs: exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: bin, path: build/exe/bin }
+      - name: Install devkitPro
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          Invoke-WebRequest https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe -OutFile dkp.exe
+          $p = Start-Process ./dkp.exe -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); 'it did not end' }
+          Get-ChildItem C:/devkitPro -ErrorAction SilentlyContinue
+      - run: pip install pillow && python 3ds/probar_programa.py
+      - if: always()
+        run: for f in build/logs/*; do echo "=== $f"; tail -25 "$f"; done

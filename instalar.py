@@ -9,13 +9,20 @@
 
 Nothing of the game comes with this program: its code is translated from the disc image and compiled here, on this
 computer, and what comes out is for your own console only. GPL-3.0, see LICENSE and CREDITS.md."""
-import argparse, hashlib, os, re, shutil, struct, subprocess, sys, tarfile, threading, urllib.request, zipfile
+import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-B = ROOT / "build"
+WIN, FROZEN = os.name == "nt", getattr(sys, "frozen", False)  # FROZEN: PSP-Recomp-3DS.exe (3ds/hacer_exe.py makes it)
 MB = 1 << 20
+if FROZEN:  # its sources go to a short path without spaces, and stay there so that the next time is quicker
+    PACK = Path(sys._MEIPASS)
+    ROOT = Path(os.environ.get("PSP3DS_DIR") or os.environ.get("SystemDrive", "C:") + "/psp-3ds-ports")
+    PY = [sys.executable, "--run"]
+else:
+    ROOT = Path(__file__).resolve().parent
+    PY = [sys.executable]
+B = ROOT / "build"
 GAMES = {
     "UCES01401": dict(name="God of War: Ghost of Sparta", short="Ghost of Sparta", dir="gow-psp", iso="ghost-of-sparta.iso",
                       code="CTR-H-GSPR", uid="0xF6A01", movies="/MOVIES/", tracks="0 4", eboot="f141fd1d4e71fb2ce9f9aa02ae6b88cf66c8c8136ecc401bc051a70fd70f2f09"),
@@ -43,6 +50,7 @@ def run(cmd, log, **kw):
     path = B / "logs" / (log + ".txt"); path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
         f.write((" ".join(map(str, cmd)) + "\n\n").encode()); f.flush()
+        if WIN: kw.setdefault("creationflags", subprocess.CREATE_NO_WINDOW)
         code = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, cwd=kw.pop("cwd", ROOT), **kw).returncode
     if code:
         tail = "\n".join(path.read_text(errors="replace").splitlines()[-15:])
@@ -83,6 +91,42 @@ def identify(iso):
     return found, files
 
 # --- what has to be there ---
+def unpack():
+    """The .exe's sources, to ROOT. Files that are already the same keep their date: what was compiled is not repeated."""
+    for src in (PACK / "repo").rglob("*"):
+        dst = ROOT / src.relative_to(PACK / "repo")
+        if src.is_dir(): dst.mkdir(parents=True, exist_ok=True); continue
+        dst.parent.mkdir(parents=True, exist_ok=True); data = src.read_bytes()
+        if not dst.exists() or dst.read_bytes() != data: dst.write_bytes(data)
+
+def msys(path):
+    """C:/a/b as the Unix tools that come with devkitPro for Windows write it: /c/a/b"""
+    path = Path(path).resolve().as_posix()
+    return "/" + path[0].lower() + path[2:] if path[1:2] == ":" else path
+
+def devkitpro_windows(log=print):
+    drive = os.environ.get("SystemDrive", "C:")
+    dkp = next((Path(d) for d in (os.environ.get("DEVKITPRO_WIN"), drive + "/devkitPro", "D:/devkitPro") if d and (Path(d) / "msys2/usr/bin/pacman.exe").exists()), None)
+    if not dkp:
+        import webbrowser
+        webbrowser.open("https://github.com/devkitPro/installer/releases/latest")
+        raise Problem("Falta devkitPro, el compilador de 3DS. Se abre su pagina: baja devkitProUpdater, instalalo marcando '3DS Development' "
+                      "(en C:/devkitPro) y vuelve a pulsar Crear.\n\ndevkitPro (the 3DS compiler) is missing. Its page opens: get devkitProUpdater, "
+                      "install it with '3DS Development' ticked (in C:/devkitPro), then press the button again.")
+    bins = dkp / "msys2/usr/bin"
+    need = ["devkitARM/bin/arm-none-eabi-gcc.exe", "tools/bin/picasso.exe", "libctru/lib/libcitro3d.a", "portlibs/3ds/lib/libpng16.a", "portlibs/3ds/lib/libz.a", "cmake/3DS.cmake"]
+    lacks = lambda: [f for f in need if not (dkp / f).exists()] + [t for t in ("cmake.exe", "make.exe") if not (bins / t).exists()]
+    if lacks():
+        log("Completando devkitPro (descarga)...")
+        run([bins / "pacman.exe", "-Sy", "--needed", "--noconfirm", "cmake", "make", "3ds-dev", "3ds-libpng", "3ds-zlib"], "devkitpro", env=unix_env(dkp))
+        if lacks(): raise Problem("A devkitPro le falta: " + ", ".join(lacks()))
+    return dkp
+
+def unix_env(dkp):
+    # (the compiler is a Windows program: what looks like a path in its options is rewritten, which "sdmc:/3ds" must not be)
+    return {**os.environ, "DEVKITPRO": "/opt/devkitpro", "DEVKITARM": "/opt/devkitpro/devkitARM", "MSYSTEM": "MSYS", "MSYS2_ARG_CONV_EXCL": "-DRT_;-DGOW_",
+            "PATH": str(dkp / "msys2/usr/bin") + os.pathsep + os.environ.get("PATH", "")}
+
 def devkitpro():
     for d in (os.environ.get("DEVKITPRO"), "/opt/devkitpro", Path.home() / "devkitpro"):
         if d and (Path(d) / "devkitARM/bin/arm-none-eabi-gcc").exists(): return Path(d)
@@ -90,7 +134,7 @@ def devkitpro():
                   "  sudo dkp-pacman -S 3ds-dev 3ds-libpng 3ds-zlib")
 
 def check():
-    if sys.platform != "linux": raise Problem("El instalador funciona en Linux. En Windows, abre instalar.bat.")
+    if WIN: return devkitpro_windows(say)
     miss = [c for c in ("cmake", "ninja", "gcc", "g++") if not shutil.which(c)]
     if miss: raise Problem("Falta " + ", ".join(miss) + ". En Ubuntu o Debian:\n  sudo apt install build-essential cmake ninja-build python3-gi gir1.2-gtk-3.0 python3-pil fonts-urw-base35")
     try: import PIL  # noqa: F401
@@ -102,6 +146,7 @@ def check():
     return dkp
 
 def tool(name):
+    if FROZEN: return PACK / "bin" / (name + ".exe")
     exe = B / "herramientas" / name
     if exe.exists(): return exe
     url, sha = TOOLS[name]; pack = exe.parent / url.rsplit("/", 1)[1]
@@ -120,6 +165,7 @@ def tool(name):
 # --- steps ---
 def pc_tools(jobs):
     """Programs for this computer: gow_disc (decrypts the game's main program) and the runtime, which decodes movies."""
+    if FROZEN: return PACK / "bin"  # (made beforehand)
     d = B / "pc"; stub = B / "gen/PC_TOOLS"; stub.mkdir(parents=True, exist_ok=True)
     (stub / "stub.c").write_text('#include "psp_rt.h"\n/* no game: only --movie-test is used */\n'
         'const char *const RT_GAME_ID = "", *const RT_MODULE_NAME = "";\n'
@@ -131,7 +177,7 @@ def pc_tools(jobs):
 
 def translate(game, iso, files, pc, jobs):
     gen = B / "gen" / (game + "_fast"); eboot = B / "eboot" / (game + "_EBOOT.BIN"); eboot.parent.mkdir(parents=True, exist_ok=True)
-    run([pc / "gow_disc", "--disc", iso, "--decrypt-eboot", eboot], "descifrar")
+    run([pc / ("gow_disc" + ".exe" * WIN), "--disc", iso, "--decrypt-eboot", eboot], "descifrar")
     if hashlib.sha256(eboot.read_bytes()).hexdigest() != GAMES[game]["eboot"]:
         raise Problem("El programa de esta ISO no es el de la versión que conoce el port (ISO parcheada, traducida o dañada).")
     sources = [eboot, *sorted((ROOT / "recomp").rglob("*.py")), *sorted((ROOT / "recomp").rglob("*.json")), *sorted((ROOT / "recomp/pw").glob("*.*")), ROOT / "tools/recomp_prx.py"]
@@ -140,7 +186,7 @@ def translate(game, iso, files, pc, jobs):
         say("  (ya estaba hecho)"); return gen
     shutil.rmtree(gen, ignore_errors=True)
     nids = ROOT / "re/out/psp_nids_ppsspp.tsv"
-    run([sys.executable, ROOT / "recomp/recomp.py", "--elf", eboot, "--ghidra", ROOT / "re/out/recomp/UCUS98737_EBOOT.BIN.recomp.json",
+    run([*PY, ROOT / "recomp/recomp.py", "--elf", eboot, "--ghidra", ROOT / "re/out/recomp/UCUS98737_EBOOT.BIN.recomp.json",
          "--nids", nids, "--out", gen, "--difftest", 0, "--boot", 0, "--all", "--auto-analyze", "--fast",
          *(["--extra-funcs", ROOT / "recomp/pw/extra_funcs.txt"] if game == "ULES01372" else [])], "traducir")
     if game == "ULES01372":
@@ -153,11 +199,11 @@ def translate(game, iso, files, pc, jobs):
             if name == "w00s01a": live = link_w00s01a.link(prx)
             else: mod = pspelf.PspModule.parse(prx); mod.load(int(base, 16)); live = bytes(mod.image)
             (work / (name + ".live")).write_bytes(live)
-            run([sys.executable, ROOT / "tools/recomp_prx.py", "--elf", work / (name + ".prx"), "--live", work / (name + ".live"), "--base", base,
+            run([*PY, ROOT / "tools/recomp_prx.py", "--elf", work / (name + ".prx"), "--live", work / (name + ".live"), "--base", base,
                  "--name", name, "--chunks", chunks, "--eboot-dir", gen, "--out", gen / ("prx_" + name)], "modulo-" + name)
         with ThreadPoolExecutor(min(jobs, 3)) as ex: list(ex.map(module, MODULES))
-        run([sys.executable, ROOT / "recomp/vfpuspec.py", gen], "traducir-vfpu")
-        run([sys.executable, ROOT / "recomp/pw/gen_patch.py"], "traducir-retoques")
+        run([*PY, ROOT / "recomp/vfpuspec.py", gen], "traducir-vfpu")
+        run([*PY, ROOT / "recomp/pw/gen_patch.py"], "traducir-retoques")
         shutil.copy(ROOT / "recomp/pw/cold.txt", gen)
     (gen / "hecho.txt").write_text(stamp)
     return gen
@@ -165,11 +211,13 @@ def translate(game, iso, files, pc, jobs):
 def program(game, dkp, jobs):
     g = GAMES[game]; d = B / ("3ds_" + game); env = {**os.environ, "DEVKITPRO": str(dkp), "DEVKITARM": str(dkp / "devkitARM")}
     art = d / "arte"; art.mkdir(parents=True, exist_ok=True)
-    run([sys.executable, ROOT / "3ds/arte.py", game, art], "dibujar-icono")
-    run(["cmake", "-S", ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF",
-         f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/3ds.cmake'}", f"-DGAME={game}_fast", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}",
-         f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={art / 'icono.png'}"], "3ds-configurar", env=env)
-    run(["cmake", "--build", d, "-j", jobs], "3ds-compilar", env=env)
+    run([*PY, ROOT / "3ds/arte.py", game, art], "dibujar-icono")
+    cmake, style, at = "cmake", "Ninja", str
+    if WIN: cmake, style, at, env = dkp / "msys2/usr/bin/cmake.exe", "Unix Makefiles", msys, unix_env(dkp)
+    run([cmake, "-S", at(ROOT), "-B", at(d), "-G", style, "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF",
+         f"-DCMAKE_TOOLCHAIN_FILE={at(ROOT / 'cmake/3ds.cmake')}", f"-DGAME={game}_fast", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}",
+         f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={at(art / 'icono.png')}"], "3ds-configurar", env=env)
+    run([cmake, "--build", at(d), "-j", jobs], "3ds-compilar", env=env)
     name = d / f"gow_rt_{game}_fast"
     banner, icon = art / "banner.bnr", art / "icono.icn"
     bt = tool("bannertool")
@@ -183,7 +231,6 @@ def same(a, b):
     """Reads both back, past the cache of the written one where that can be done: bad cards lose what is written to them."""
     if a.stat().st_size != b.stat().st_size: return False
     with open(a, "rb") as x, open(b, "rb") as y:
-        os.fsync(y.fileno())
         if hasattr(os, "posix_fadvise"): os.posix_fadvise(y.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
         while True:
             p, q = x.read(4 * MB), y.read(4 * MB)
@@ -200,9 +247,10 @@ def put(src, dst):
 
 def music(pc, iso, files):
     """Ghost of Sparta's stereo music, in the copy of the disc image: changed for packets that cost the 3DS far less."""
-    conv = B / "musica"
-    obj = next(pc.rglob("rt_at3dec.cpp.o"))
-    run(["g++", "-O2", "-I", ROOT / "runtime", "-o", conv, ROOT / "tools/music3ds/convert.cpp", obj, next(pc.rglob("libat3_standalone.a")), "-lm"], "musica-compilar")
+    conv = pc / "musica.exe"
+    if not FROZEN:
+        conv = B / "musica"; obj = next(pc.rglob("rt_at3dec.cpp.o"))
+        run(["g++", "-O2", "-I", ROOT / "runtime", "-o", conv, ROOT / "tools/music3ds/convert.cpp", obj, next(pc.rglob("libat3_standalone.a")), "-lm"], "musica-compilar")
     todo = "".join(f"{at // 2048} {n}\n" for p, at, n in sorted(files) if p.upper().endswith(".AT3"))
     (B / "musica.txt").write_text(todo)
     with open(B / "musica.txt", "rb") as f: run([conv, iso], "musica-convertir", stdin=f)
@@ -232,12 +280,13 @@ def movies(game, iso, files, pc, out, jobs, step):
     with ThreadPoolExecutor(jobs) as ex: list(ex.map(one, sorted(todo.items(), key=lambda x: -x[1][2])))
     font = next((f for f in ("/usr/share/fonts/opentype/urw-base35/P052-Bold.otf", "/usr/share/fonts/urw-base35/P052-Bold.otf") if Path(f).exists()), None)
     if game == "UCES01401" and font:
-        run([sys.executable, ROOT / "tools/movie3ds/subs.py", iso, work, font], "cine-subtitulos"); put(work / "subs.bin", out / "subs.bin")
+        run([*PY, ROOT / "tools/movie3ds/subs.py", iso, work, font], "cine-subtitulos"); put(work / "subs.bin", out / "subs.bin")
     if failed: say(f"  {len(failed)} cinemáticas no se han podido convertir; el juego las saltará. Registros en {B / 'logs'}")
 
 def install(iso, out, with_movies=True, only_program=False, jobs=None, step=say):
     iso, out = Path(iso).expanduser().resolve(), Path(out).expanduser().resolve()
     jobs = jobs or max(1, min(os.cpu_count() or 1, 8))
+    if FROZEN: unpack(); with_movies = False  # (converting movies needs tools that are only made on Linux)
     dkp = check()
     if not iso.is_file(): raise Problem(f"No encuentro {iso}")
     game, files = identify(iso); g = GAMES[game]; dst = out / "3ds" / g["dir"]
@@ -323,11 +372,53 @@ def window():
     w.parts = iso, out, mov, only, go, text
     return w, Gtk
 
+def window_windows():
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext
+    dark, card, ink, soft = "#10141c", "#1c2330", "#f1f5f9", "#94a3b8"
+    w = tk.Tk(); w.title("PSP Recomp 3DS"); w.configure(bg=dark, padx=20, pady=16); w.columnconfigure(0, weight=1); w.rowconfigure(9, weight=1)
+    iso, out, only = tk.StringVar(), tk.StringVar(value=str(Path.home() / "Desktop/PSP Recomp 3DS")), tk.BooleanVar()
+    def label(row, text, size=10, color=ink, bold=False):
+        tk.Label(w, text=text, font=("Segoe UI", size, "bold" if bold else "normal"), bg=dark, fg=color, justify="left").grid(row=row, column=0, columnspan=2, sticky="w", pady=(6, 2))
+    def pick(row, var, choose):
+        tk.Entry(w, textvariable=var, bg=card, fg=ink, insertbackground=ink, relief="flat", font=("Segoe UI", 10)).grid(row=row, column=0, sticky="we", ipady=6)
+        tk.Button(w, text="Elegir / Browse", command=lambda: var.set(choose() or var.get()), relief="flat", bg="#334155", fg=ink, padx=10).grid(row=row, column=1, padx=(8, 0), sticky="ns")
+    label(0, "PSP Recomp 3DS", 18, bold=True)
+    label(1, "God of War: Ghost of Sparta (UCES01401). Peace Walker (ULES01372) también, pero está mucho más verde.\nProbado solo en Old 3DS / Tested only on Old 3DS. Usa tu propia ISO / Use your own ISO.", 9, soft)
+    label(2, "1. Tu ISO / Your ISO"); pick(3, iso, lambda: filedialog.askopenfilename(filetypes=[("PSP ISO", "*.iso")]))
+    label(4, "2. Tarjeta SD o carpeta / SD card or folder"); pick(5, out, filedialog.askdirectory)
+    tk.Checkbutton(w, text="Solo actualizar el programa / Only update the program", variable=only, bg=dark, fg=ink, selectcolor=card, activebackground=dark, activeforeground=ink, font=("Segoe UI", 10)).grid(row=6, column=0, sticky="w", pady=6)
+    log = scrolledtext.ScrolledText(w, height=12, width=84, bg=card, fg="#e2e8f0", relief="flat", font=("Consolas", 9), state="disabled"); log.grid(row=9, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
+    todo = queue.Queue()
+    def work(a):
+        global say
+        say = todo.put
+        try: install(*a, step=say); t, bad = finished(a[1]), False
+        except Problem as e: t, bad = str(e), True
+        except Exception as e: t, bad = f"{type(e).__name__}: {e}", True
+        todo.put((t, bad))
+    def look():  # (only this thread may touch the window)
+        while not todo.empty():
+            t = todo.get(); end = isinstance(t, tuple)
+            log.configure(state="normal"); log.insert("end", ("\n" + t[0] if end else t) + "\n"); log.see("end"); log.configure(state="disabled")
+            if end:
+                go.configure(state="normal"); (messagebox.showerror if t[1] else messagebox.showinfo)("PSP Recomp 3DS", t[0])
+        w.after(150, look)
+    def start():
+        if not iso.get(): return messagebox.showerror("PSP Recomp 3DS", "Elige primero tu ISO. / Pick your ISO first.")
+        go.configure(state="disabled"); threading.Thread(target=work, args=((iso.get(), out.get(), False, only.get()),), daemon=True).start()
+    go = tk.Button(w, text="Crear / Build", command=start, relief="flat", bg="#2563eb", fg="white", font=("Segoe UI", 12, "bold"), padx=28, pady=6); go.grid(row=7, column=0, columnspan=2)
+    look(); w.parts = iso, out, only, go, log
+    return w
+
 def main():
-    if sys.platform != "linux":
-        print("En Windows abre instalar.bat, no este archivo. / On Windows open instalar.bat, not this file.")
+    if FROZEN and sys.argv[1:2] == ["--run"]:  # a step of the translation, in its own process
+        sys.argv = sys.argv[2:]; sys.path.insert(0, str(Path(sys.argv[0]).parent)); runpy.run_path(sys.argv[0], run_name="__main__"); return 0
+    if WIN and not FROZEN:
+        print("En Windows usa PSP-Recomp-3DS.exe: esta en Releases, en la pagina del proyecto. / On Windows use PSP-Recomp-3DS.exe, from the project's Releases page.")
         if len(sys.argv) == 1: input("Enter...")
         return 1
+    if len(sys.argv) == 1 and WIN: window_windows().mainloop(); return 0
     if len(sys.argv) == 1:
         try: _, gtk = window()
         except (ImportError, ValueError, AttributeError, TypeError): print("No se puede abrir la ventana (python3-gi y gir1.2-gtk-3.0). Sin ella: ./instalar.py JUEGO.iso [SALIDA]"); return 1
