@@ -18,7 +18,8 @@ COMMON="--build=x86_64-linux-gnu --host=x86_64-w64-mingw32 --target=arm-none-eab
 export CC_FOR_BUILD=gcc CXX_FOR_BUILD=g++ CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix  # (GCC wants std::mutex)
 export CFLAGS="-O2" CXXFLAGS="-O2" LDFLAGS="-static -s"
 rm -rf "$OUT" b1 b2; mkdir b1 b2
-(cd b1; ../binutils/configure $COMMON --disable-shared --disable-plugins --disable-gdb --disable-gprofng --disable-gprof --enable-poison-system-directories >log 2>&1 || { tail -40 log; exit 1; }
+# (-static goes with the compiler here: libtool drops it from LDFLAGS, and then as.exe and ld.exe ask for a .dll that Windows does not have)
+(cd b1; CC="$CC -static" CXX="$CXX -static" ../binutils/configure $COMMON --disable-shared --disable-plugins --disable-gdb --disable-gprofng --disable-gprof --enable-poison-system-directories >log 2>&1 || { tail -40 log; exit 1; }
   make -j"$(nproc)" all-gas all-ld MAKEINFO=true >log2 2>&1 && make install-gas install-ld MAKEINFO=true >>log2 2>&1 || { tail -40 log2; exit 1; })
 (cd b2; ../gcc/configure $COMMON --enable-languages=c --with-gnu-as --with-gnu-ld --with-march=armv4t --enable-multilib --enable-interwork \
     --enable-threads=posix --disable-win32-registry --disable-libssp --disable-libgomp --disable-shared --disable-lto --disable-plugin --disable-libcc1 \
@@ -29,4 +30,7 @@ cd "$OUT"; mkdir -p licencias; cp "$WORK"/gcc/COPYING3 "$WORK"/gcc/COPYING.RUNTI
 # what compiling C does not use
 rm -rf share include libexec/gcc/arm-none-eabi/$GCC/install-tools lib/gcc/arm-none-eabi/$GCC/{install-tools,plugin}
 find bin -type f ! -name arm-none-eabi-gcc.exe -delete; find arm-none-eabi/bin -type f ! -name as.exe ! -name ld.exe -delete
+# every .dll they ask for must be one of Windows's own
+find . -type f -name '*.exe' | while read -r f; do echo "$f: $(x86_64-w64-mingw32-objdump -p "$f" | sed -n 's/.*DLL Name: //p' | tr '\n' ' ')"; done | tee "$WORK/dlls"
+if grep -iE 'lib[a-z0-9_+-]*\.dll' "$WORK/dlls" >/dev/null; then echo "a program needs a .dll that is not there"; exit 1; fi
 find . -type f -name '*.exe' -exec ls -l {} +; du -sh .

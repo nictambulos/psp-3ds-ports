@@ -52,12 +52,13 @@ jobs:
         with: { name: gcc-win, path: build/kit }
       - run: python 3ds/hacer_exe.py
       - name: Its compiler makes a 3DS program
-        run: python 3ds/probar_kit.py || { tail -n 30 build/logs/3ds-*.txt build/logs/cia*.txt; exit 1; }
+        run: |  # (with nothing but Windows in PATH, as on a PC where nothing was installed)
+          PY=$(command -v python); PATH=/c/Windows/System32:/c/Windows "$PY" 3ds/probar_kit.py || { tail -n 30 build/logs/3ds-*.txt build/logs/cia*.txt; exit 1; }
       - name: The programs inside run
         run: |
           cd build/exe/bin; ls -la; set +e +o pipefail  # (without arguments they show how they are used and give an error)
-          for t in makerom bannertool gow_disc; do ./$t.exe > out.txt 2>&1; echo "$t $?"; head -3 out.txt; [ -s out.txt ] || exit 1; done
-          echo | ./musica.exe nothing.iso; r=$?; echo "musica $r"; rm -f out.txt; [ $r -lt 100 ]
+          for t in makerom bannertool gow_disc; do PATH=/c/Windows/System32:/c/Windows ./$t.exe > out.txt 2>&1; echo "$t $?"; head -3 out.txt; [ -s out.txt ] || exit 1; done
+          echo | PATH=/c/Windows/System32:/c/Windows ./musica.exe nothing.iso; r=$?; echo "musica $r"; rm -f out.txt; [ $r -lt 100 ]
       - name: The .exe starts, and each of its steps does
         run: |
           set -e
