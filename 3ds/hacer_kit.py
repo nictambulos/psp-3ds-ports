@@ -1,7 +1,7 @@
 """hacer_kit.py OUT: everything of the 3DS programs that does not come from a game, compiled beforehand with devkitPro, on Linux.
 With it and a C compiler (3ds/hacer_gcc.sh), PSP-Recomp-3DS.exe only has to compile what it translates from the person's disc image.
 No game takes part: where a game's code would go there is an empty file, and what is made from it is left out."""
-import json, os, re, shlex, shutil, subprocess, sys
+import json, os, shlex, shutil, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -42,7 +42,7 @@ def pieces(game, g):
         made[p[p.index("-o") + 1]] = (Path(p[p.index("-c") + 1]), opt)
     items, files, here = [], [], OUT / game
     for x in link[1:]:
-        if x in ("-o", elf) or x in ("-g",) or x.startswith("-L"): continue
+        if x in ("-o", elf, "-lm") or x.startswith("-L"): continue  # (g++ moves -lm to the end; the installer does too)
         x = x.replace(str(I.ROOT) + "/", "")
         if x.endswith(PREBUILT):
             src, opt = made[x]
@@ -76,3 +76,12 @@ for p in (gcc / kind).iterdir():
     elif p.suffix == ".specs": q.parent.mkdir(parents=True, exist_ok=True); shutil.copy(p, q); shutil.copy(p, OUT / "lib/gcc" / T / ver)
 shutil.copytree(ARM / T / "include", OUT / T / "include", ignore=shutil.ignore_patterns("c++"))
 shutil.copytree(DKP / "libctru/include", OUT / "include")
+
+# the licences of what goes in it (the compiler's are added by hacer_gcc.sh; this repo's, and how to get every source, are in CREDITS.md)
+L = OUT / "licencias"; L.mkdir(); raw = "https://raw.githubusercontent.com/"
+for n, u in {"newlib": "mirror/newlib-cygwin/1b7c72fdcc4bde7520407d2d3364146f04fb8312/COPYING.NEWLIB", "libctru": "devkitPro/libctru/b6a148795aa173d5708ddf8352bc6411c1671fad/README.md", "citro3d": "devkitPro/citro3d/9f21cf7b380ce6f9e01a0420f19f0763e5443ca7/LICENSE"}.items():
+    with urllib.request.urlopen(raw + u, timeout=60) as r: (L / (n + ".txt")).write_bytes(r.read())
+for n in ("libpng", "zlib"): shutil.copy(DKP / f"portlibs/3ds/licenses/3ds-{n}/LICENSE", L / (n + ".txt"))
+deps = I.B / "deps"; shutil.copy(deps / "openh264/LICENSE", L / "openh264.txt")
+for p in deps.glob("libchdr-*/**/LICENSE*"): shutil.copy(p, L / ("libchdr-" + p.parent.name.split("-")[0] + ".txt"))
+print(sorted(p.name for p in L.iterdir()))

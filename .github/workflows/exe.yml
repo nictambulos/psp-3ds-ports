@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-urw-base35 >/dev/null
+          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-dejavu-core >/dev/null
           python3 3ds/hacer_kit.py kit; du -sh kit
       - uses: actions/upload-artifact@v5
         with: { name: kit, path: kit }
@@ -49,6 +49,8 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: gcc-win, path: build/kit }
       - run: python 3ds/hacer_exe.py
+      - name: Its compiler makes a 3DS program
+        run: python 3ds/probar_kit.py || { tail -n 30 build/logs/3ds-*.txt build/logs/cia*.txt; exit 1; }
       - name: The programs inside run
         run: |
           cd build/exe/bin; ls -la; set +e +o pipefail  # (without arguments they show how they are used and give an error)

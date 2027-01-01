@@ -15,6 +15,7 @@ for p in gcc binutils; do
 done
 (cd gcc; ./contrib/download_prerequisites)  # GMP, MPFR and MPC, checked by GCC's own list
 COMMON="--build=x86_64-linux-gnu --host=x86_64-w64-mingw32 --target=arm-none-eabi --prefix=$OUT --disable-nls --disable-werror"
+export CC_FOR_BUILD=gcc CXX_FOR_BUILD=g++ CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix  # (GCC wants std::mutex)
 export CFLAGS="-O2" CXXFLAGS="-O2" LDFLAGS="-static -s"
 rm -rf "$OUT" b1 b2; mkdir b1 b2
 (cd b1; ../binutils/configure $COMMON --disable-shared --disable-plugins --disable-gdb --disable-gprofng --disable-gprof --enable-poison-system-directories >log 2>&1 || { tail -40 log; exit 1; }
@@ -23,7 +24,7 @@ rm -rf "$OUT" b1 b2; mkdir b1 b2
     --enable-threads=posix --disable-win32-registry --disable-libssp --disable-libgomp --disable-shared --disable-lto --disable-plugin --disable-libcc1 \
     --with-newlib --with-native-system-header-dir=/include --with-sysroot="$OUT/arm-none-eabi" --disable-tm-clone-registry --disable-__cxa_atexit \
     --enable-poison-system-directories --with-pkgversion="PSP Recomp 3DS, as devkitARM" >log 2>&1 || { tail -40 log; exit 1; }
-  make -j"$(nproc)" all-gcc MAKEINFO=true >log2 2>&1 && make install-gcc MAKEINFO=true >>log2 2>&1 || { grep -nE "rror" log2 | head; tail -40 log2; exit 1; })
+  make -j"$(nproc)" all-gcc MAKEINFO=true >log2 2>&1 && make install-gcc MAKEINFO=true >>log2 2>&1 || { grep -nE "error:|undefined reference|\*\*\*|not found" log2 | tail -n 40 || true; tail -n 30 log2; exit 1; })
 cd "$OUT"; mkdir -p licencias; cp "$WORK"/gcc/COPYING3 "$WORK"/gcc/COPYING.RUNTIME licencias/
 # what compiling C does not use
 rm -rf share include libexec/gcc/arm-none-eabi/$GCC/install-tools lib/gcc/arm-none-eabi/$GCC/{install-tools,plugin}

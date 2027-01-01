@@ -63,13 +63,11 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
 ### En Windows (experimental)
 
 1. Baja **[PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe)** y ábrelo.
-   Lleva dentro Python y lo demás.
+   Lleva todo dentro: no hay que instalar Python, Ubuntu ni devkitPro.
 2. Elige tu ISO y una carpeta, y pulsa **Crear**.
-3. Si te falta devkitPro, el compilador de 3DS, lo baja de su página oficial y abre su instalador: pulsa *Next* en todo y no
-   cambies la carpeta. Al acabar sigue solo.
-4. Copia la carpeta `3ds` a la raíz de la SD.
+3. Copia la carpeta `3ds` a la raíz de la SD.
 
-- La compilación final con devkitPro para Windows **todavía no se ha probado en un PC real**. Si falla, abre un issue con el texto.
+- Traduce y compila el juego en tu PC con un compilador propio. Tarda varios minutos.
 - No convierte las cinemáticas: el juego las salta. Para tenerlas hace falta Linux, o `instalar.bat JUEGO.iso movies`, que usa
   Ubuntu dentro de Windows (WSL2).
 - El programa no está firmado, así que Windows puede avisar. Su código es este mismo repo y lo fabrica
@@ -193,8 +191,7 @@ built for the 3DS, over a runtime that stands in for the PSP.
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
   **On Windows:** run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).
-  If devkitPro (the 3DS compiler) is missing, it downloads and opens its official installer: press *Next* on everything.
-  No Python or Ubuntu needed. Experimental, and it leaves the movies out. Do not share what it makes: it contains the game's code.
+  Everything is inside: no Python, Ubuntu or devkitPro to install. Experimental, and it leaves the movies out. Do not share what it makes: it contains the game's code.
 - **AI use:** Claude (Anthropic), through Claude Code, did the technical work, and other AI assistants took part. I directed it
   and tested on my console.
 - Based on **[gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp)** by DrummingBird1, and published under the same

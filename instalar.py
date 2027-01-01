@@ -9,7 +9,7 @@
 
 Nothing of the game comes with this program: its code is translated from the disc image and compiled here, on this
 computer, and what comes out is for your own console only. GPL-3.0, see LICENSE and CREDITS.md."""
-import argparse, hashlib, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, time, traceback, urllib.request, zipfile
+import argparse, hashlib, json, os, queue, re, runpy, shutil, struct, subprocess, sys, tarfile, threading, traceback, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,6 +23,8 @@ else:
     ROOT = Path(__file__).resolve().parent
     PY = [sys.executable]
 B = ROOT / "build"
+KIT = ROOT / "kit"  # the .exe's: a C compiler for the 3DS and all that does not come from the game (3ds/hacer_kit.py, 3ds/hacer_gcc.sh)
+CC = KIT / "bin/arm-none-eabi-gcc.exe"
 GAMES = {
     "UCES01401": dict(name="God of War: Ghost of Sparta", short="Ghost of Sparta", dir="gow-psp", iso="ghost-of-sparta.iso",
                       code="CTR-H-GSPR", uid="0xF6A01", movies="/MOVIES/", tracks="0 4", eboot="f141fd1d4e71fb2ce9f9aa02ae6b88cf66c8c8136ecc401bc051a70fd70f2f09"),
@@ -98,66 +100,11 @@ def unpack():
         if src.is_dir(): dst.mkdir(parents=True, exist_ok=True); continue
         dst.parent.mkdir(parents=True, exist_ok=True); data = src.read_bytes()
         if not dst.exists() or dst.read_bytes() != data: dst.write_bytes(data)
-
-def msys(path):
-    """C:/a/b as the Unix tools that come with devkitPro for Windows write it: /c/a/b"""
-    path = Path(path).resolve().as_posix()
-    return "/" + path[0].lower() + path[2:] if path[1:2] == ":" else path
-
-DKP_SETUP = ("https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe", "038a99dc84f1ca0b52e9e0e074a94a3b0672e6d7bf0988563f0ab0812dcbb38d")
-
-def find_devkitpro():
-    places = [os.environ.get("DEVKITPRO_WIN"), *(f"{d}:/devkitPro" for d in "CDEFGH")]
-    return next((Path(d) for d in places if d and (Path(d) / "msys2/usr/bin/pacman.exe").exists()), None)
-
-def get_devkitpro_setup():
-    """devkitPro's own installer, from its makers' page. (Its packages are not to be copied elsewhere: it downloads them itself.)"""
-    url, sha = DKP_SETUP; exe = B / "devkitpro" / url.rsplit("/", 1)[1]
-    if not exe.exists() or hashlib.sha256(exe.read_bytes()).hexdigest() != sha:
-        with urllib.request.urlopen(url, timeout=60) as u: data = u.read()
-        if hashlib.sha256(data).hexdigest() != sha: raise Problem("La descarga de devkitPro no es la esperada; no se usa. / devkitPro's download is not the expected one.")
-        exe.parent.mkdir(parents=True, exist_ok=True); exe.write_bytes(data)
-    return exe
-
-def setup_running():
-    out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", creationflags=subprocess.CREATE_NO_WINDOW).stdout
-    return "devkitproupdater" in out.lower()
-
-def install_devkitpro(log):
-    import ctypes
-    yes = ctypes.windll.user32.MessageBoxW(None, "Falta devkitPro, el compilador de 3DS (gratis, varios GB). Se baja de su página oficial y se abre su instalador: "
-        "pulsa Next en todo, sin cambiar la carpeta C:\\devkitPro. Después esto sigue solo.\n\nThe 3DS compiler, devkitPro, is missing (free, a few GB). "
-        "Its official installer will be downloaded and opened: press Next on everything and keep the folder C:\\devkitPro. Then this goes on by itself.",
-        "PSP Recomp 3DS", 0x40041) == 1  # (OK and Cancel, in front)
-    if not yes: raise Problem("Sin devkitPro no se puede compilar. / devkitPro is needed.")
-    log("Descargando el instalador de devkitPro..."); exe = get_devkitpro_setup()
-    log("Abierto: pulsa Next en todo. Espero a que termine / Opened: press Next on everything. Waiting for it to end...")
-    try: os.startfile(exe, cwd=str(exe.parent))  # (Windows asks for permission)
-    except OSError: raise Problem("No se ha dado permiso al instalador de devkitPro. / devkitPro's installer was not allowed to run.")
-    away = 0
-    while away < 20:  # (it may start a newer copy of itself: it has ended when none is left for a while)
-        time.sleep(1); away = 0 if setup_running() else away + 1
-    return find_devkitpro()
-
-def devkitpro_windows(log=print):
-    dkp = find_devkitpro() or install_devkitpro(log)
-    if not dkp:
-        raise Problem("devkitPro no se ha terminado de instalar. Pulsa Crear para intentarlo otra vez, o instálalo a mano en C:/devkitPro: "
-                      "https://github.com/devkitPro/installer/releases\n\ndevkitPro was not installed. Press Build to try again, or install it by hand in C:/devkitPro.")
-    bins = dkp / "msys2/usr/bin"
-    need = ["devkitARM/bin/arm-none-eabi-gcc.exe", "tools/bin/picasso.exe", "libctru/lib/libcitro3d.a", "portlibs/3ds/lib/libpng16.a", "portlibs/3ds/lib/libz.a", "cmake/3DS.cmake"]
-    lacks = lambda: [f for f in need if not (dkp / f).exists()] + [t for t in ("cmake.exe", "make.exe") if not (bins / t).exists()]
-    if lacks():
-        log("Completando devkitPro (descarga)...")
-        run([bins / "pacman.exe", "-Sy", "--needed", "--noconfirm", "cmake", "make", "3ds-dev", "3ds-libpng", "3ds-zlib"], "devkitpro", env=unix_env(dkp))
-        if lacks(): raise Problem("A devkitPro le falta: " + ", ".join(lacks()))
-    return dkp
-
-def unix_env(dkp):
-    # (the compiler is a Windows program: what looks like a path in its options is rewritten, which "sdmc:/3ds" must not be)
-    return {**os.environ, "DEVKITPRO": "/opt/devkitpro", "DEVKITARM": "/opt/devkitpro/devkitARM", "MSYSTEM": "MSYS", "MSYS2_ARG_CONV_EXCL": "-DRT_;-DGOW_",
-            # (nothing else from this computer: another make or compiler in the way would be taken)
-            "PATH": os.pathsep.join([str(dkp / "msys2/usr/bin"), os.environ.get("SystemRoot", "C:/Windows") + "/System32"])}
+    pack = PACK / "kit.zip"; stamp = hashlib.sha256(pack.read_bytes()).hexdigest(); done = KIT / "hecho.txt"
+    if not done.exists() or done.read_text() != stamp:
+        shutil.rmtree(KIT, ignore_errors=True)
+        with zipfile.ZipFile(pack) as z: z.extractall(KIT)
+        done.write_text(stamp)
 
 def devkitpro():
     for d in (os.environ.get("DEVKITPRO"), "/opt/devkitpro", Path.home() / "devkitpro"):
@@ -166,7 +113,8 @@ def devkitpro():
                   "  sudo dkp-pacman -S 3ds-dev 3ds-libpng 3ds-zlib")
 
 def check():
-    if WIN: return devkitpro_windows(say)
+    if FROZEN: return None  # (the compiler is inside)
+    if WIN: raise Problem("En Windows usa PSP-Recomp-3DS.exe / On Windows use PSP-Recomp-3DS.exe:\nhttps://github.com/nictambulos/psp-3ds-ports/releases/latest")
     miss = [c for c in ("cmake", "ninja", "gcc", "g++") if not shutil.which(c)]
     if miss: raise Problem("Falta " + ", ".join(miss) + ". En Ubuntu o Debian:\n  sudo apt install build-essential cmake ninja-build python3-gi gir1.2-gtk-3.0 python3-pil fonts-urw-base35")
     try: import PIL  # noqa: F401
@@ -240,16 +188,48 @@ def translate(game, iso, files, pc, jobs):
     (gen / "hecho.txt").write_text(stamp)
     return gen
 
-def program(game, dkp, jobs):
-    g = GAMES[game]; d = B / ("3ds_" + game); env = {**os.environ, "DEVKITPRO": str(dkp), "DEVKITARM": str(dkp / "devkitARM")}
+def compile_with_kit(game, gen, d, jobs, step):
+    """What devkitPro's tools do on Linux: compiles the game's code, and links it with the pieces that were made beforehand."""
+    items = json.loads((KIT / game / "juego.json").read_text()); cold = set((gen / "cold.txt").read_text().split()) if (gen / "cold.txt").exists() else set()
+    near = lambda p: os.path.relpath(p, ROOT).replace("\\", "/")  # (short, and without the letters of a folder's name that GCC may not take)
+    include = ["-I" + near(p) for p in (ROOT / "runtime", gen, *(gen / ("prx_" + m[0]) for m in MODULES)) if p.exists()] + ["-isystem", near(KIT / "include")]
+    made = d / "obj"; made.mkdir(parents=True, exist_ok=True); todo, link = [], []
+    for i in items:
+        if isinstance(i, str): link.append(i); continue
+        if "kit" in i: link.append(near(KIT / i["kit"])); continue
+        for src in ([ROOT / i["src"]] if "src" in i else sorted((gen / i["gen"]).glob("*.c"))):
+            obj = made / (src.stem + ".o"); link.append(near(obj))
+            todo.append((src, obj, [*i["flags"], *(["-Os"] if src.name in cold else []), *include]))
+    common = b"".join(p.read_bytes() for p in [*sorted(gen.rglob("*.h")), *sorted(gen.rglob("*.inc")), *sorted((ROOT / "runtime").glob("*.h"))]) + (KIT / "hecho.txt").read_bytes()
+    common = hashlib.sha256(common).digest(); done = [0]; lock = threading.Lock()
+    def one(x):
+        src, obj, flags = x; key = hashlib.sha256(common + repr(flags).encode() + src.read_bytes()).hexdigest(); mark = obj.with_suffix(".txt")
+        if not (obj.exists() and mark.exists() and mark.read_text() == key):
+            mark.unlink(missing_ok=True); run([CC, *flags, "-o", near(obj), "-c", near(src)], "3ds-" + src.stem); mark.write_text(key)
+        with lock:
+            done[0] += 1
+            if done[0] % 20 == 0: step(f"  {done[0]} de {len(todo)}")
+    with ThreadPoolExecutor(jobs) as ex:
+        work = [ex.submit(one, x) for x in sorted(todo, key=lambda x: -x[0].stat().st_size)]
+        try: [w.result() for w in work]
+        except BaseException: ex.shutdown(cancel_futures=True); raise
+    name = f"gow_rt_{game}_fast"; elf = d / (name + ".elf"); args = d / "enlazar.txt"
+    args.write_text("\n".join('"' + x.replace('"', '\\"') + '"' for x in [*link, "-L" + near(KIT / "lib"), "-lm", "-lstdc++", "-lm", "-o", near(elf)]))
+    run([CC, "@" + near(args)], "3ds-enlazar")
+    sys.path.insert(0, str(ROOT / "3ds")); import elf3dsx
+    (d / (name + ".3dsx")).write_bytes(elf3dsx.convert(elf.read_bytes(), (KIT / game / "icono.smdh").read_bytes()))
+
+def program(game, gen, dkp, jobs, step=say):
+    g = GAMES[game]; d = B / ("3ds_" + game)
     art = d / "arte"; art.mkdir(parents=True, exist_ok=True)
     run([*PY, ROOT / "3ds/arte.py", game, art], "dibujar-icono")
-    cmake, style, at = "cmake", "Ninja", str
-    if WIN: cmake, style, at, env = dkp / "msys2/usr/bin/cmake.exe", "Unix Makefiles", msys, unix_env(dkp)
-    run([cmake, "-S", at(ROOT), "-B", at(d), "-G", style, "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF",
-         f"-DCMAKE_TOOLCHAIN_FILE={at(ROOT / 'cmake/3ds.cmake')}", f"-DGAME={game}_fast", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}",
-         *(["-DCMAKE_MAKE_PROGRAM=/usr/bin/make"] if WIN else []), f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={at(art / 'icono.png')}"], "3ds-configurar", env=env)
-    run([cmake, "--build", at(d), "-j", jobs], "3ds-compilar", env=env)
+    if dkp:
+        env = {**os.environ, "DEVKITPRO": str(dkp), "DEVKITARM": str(dkp / "devkitARM")}
+        run(["cmake", "-S", ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF", f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/3ds.cmake'}",
+             f"-DGAME={game}_fast", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}", f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}",
+             f"-DGOW_ICON={art / 'icono.png'}"], "3ds-configurar", env=env)
+        run(["cmake", "--build", d, "-j", jobs], "3ds-compilar", env=env)
+    else: compile_with_kit(game, gen, d, jobs, step)
     name = d / f"gow_rt_{game}_fast"
     banner, icon = art / "banner.bnr", art / "icono.icn"
     bt = tool("bannertool")
@@ -327,7 +307,7 @@ def install(iso, out, with_movies=True, only_program=False, jobs=None, step=say)
     if shutil.disk_usage(out).free < need + (400 if with_movies and not only_program else 60) * MB: raise Problem(f"No hay sitio en {out}: hacen falta unos {need // MB + 400} MB.")
     step("1/6 Herramientas para este equipo (la primera vez descarga código libre)"); pc = pc_tools(jobs)
     step("2/6 Traduciendo el juego desde tu ISO (un par de minutos)"); gen = translate(game, iso, files, pc, jobs)
-    step("3/6 Compilando para la 3DS (varios minutos)"); app, cia = program(game, dkp, jobs)
+    step("3/6 Compilando para la 3DS (varios minutos)"); app, cia = program(game, gen, dkp, jobs, step)
     step("4/6 Copiando el programa"); put(app, dst / (g["dir"] + ".3dsx")); put(gen / "image.bin", dst / "image.bin"); put(cia, out / "cias" / (g["dir"] + ".cia"))
     (dst / "ms0/PSP/SAVEDATA").mkdir(parents=True, exist_ok=True); (dst / "videos").mkdir(exist_ok=True)
     if only_program: step("5/6 y 6/6 no hacen falta"); return dst

@@ -30,8 +30,11 @@ icon = W / "app.ico"
 run(sys.executable, "3ds/arte.py", "UCES01401", W)
 from PIL import Image
 Image.open(W / "icono.png").resize((256, 256), Image.NEAREST).save(icon)
+with zipfile.ZipFile(W / "kit.zip", "w", zipfile.ZIP_STORED) as z:  # (the .exe compresses it; one file, because it is unpacked at every start)
+    for p in sorted((ROOT / "build/kit").rglob("*")):
+        if p.is_file(): z.write(p, p.relative_to(ROOT / "build/kit").as_posix())
 hidden = "bisect collections dataclasses json math pathlib random re struct subprocess tempfile traceback wave zlib PIL.Image PIL.ImageDraw PIL.ImageFont PIL.PngImagePlugin".split()
 run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", "PSP-Recomp-3DS", "--icon", icon,
     "--python-option", "X utf8=1", "--distpath", ROOT / "dist", "--workpath", W / "pi", "--specpath", W,
-    "--add-data", f"{REPO}{os.pathsep}repo", "--add-data", f"{BIN}{os.pathsep}bin", *[x for h in hidden for x in ("--hidden-import", h)], ROOT / "instalar.py")
+    "--add-data", f"{REPO}{os.pathsep}repo", "--add-data", f"{W / 'kit.zip'}{os.pathsep}.", "--add-data", f"{BIN}{os.pathsep}bin", *[x for h in hidden for x in ("--hidden-import", h)], ROOT / "instalar.py")
 exe = ROOT / "dist/PSP-Recomp-3DS.exe"; print(exe, exe.stat().st_size >> 20, "MB", hashlib.sha256(exe.read_bytes()).hexdigest())
