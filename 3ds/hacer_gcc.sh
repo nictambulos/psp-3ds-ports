@@ -1,7 +1,7 @@
 #!/bin/bash
 # hacer_gcc.sh OUT: builds, on Linux, the C compiler for the 3DS that goes inside PSP-Recomp-3DS.exe: a GCC that runs on Windows.
 # Official sources from gnu.org with devkitPro's published patches, so that it makes the same code as devkitARM. Only C, no LTO.
-# Needs: g++ make bison flex texinfo xz-utils g++-mingw-w64-x86-64
+# Needs: g++ make patch wget curl bzip2 xz-utils file bison flex texinfo g++-mingw-w64-x86-64, and devkitARM of the same version in PATH
 set -euo pipefail
 OUT=$(realpath -m "$1"); HERE=$(dirname "$(realpath "$0")"); WORK=${WORK:-$HERE/../build/gcc}; mkdir -p "$WORK"; cd "$WORK"
 GCC=16.1.0 BIN=2.46.0 PATCHES=https://raw.githubusercontent.com/devkitPro/buildscripts/610b2a0848ed02be8868b0791e1a4650ba71fd2c/patches

@@ -12,6 +12,7 @@ defaults:
 jobs:
   gcc:  # the C compiler for the 3DS, as a Windows program (kept until its recipe changes)
     runs-on: ubuntu-24.04
+    container: devkitpro/devkitarm:20260610  # (a GCC that is made for another system asks the same one for this system a few things)
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -20,8 +21,9 @@ jobs:
         with: { path: gcc-win, key: "gcc-win-${{ hashFiles('3ds/hacer_gcc.sh') }}" }
       - if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get update -q; sudo apt-get install -qy g++-mingw-w64-x86-64 texinfo bison flex >/dev/null
-          time 3ds/hacer_gcc.sh gcc-win
+          apt-get update -q; apt-get install -qy g++ make patch wget curl ca-certificates bzip2 xz-utils file g++-mingw-w64-x86-64 texinfo bison flex >/dev/null
+          export PATH=$PATH:/opt/devkitpro/devkitARM/bin; arm-none-eabi-gcc --version | sed -n 1p
+          3ds/hacer_gcc.sh gcc-win
       - uses: actions/upload-artifact@v5
         with: { name: gcc-win, path: gcc-win }
   kit:  # everything of the 3DS programs that does not come from a game, with devkitPro's own image

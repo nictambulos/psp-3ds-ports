@@ -1,7 +1,7 @@
 """hacer_kit.py OUT: everything of the 3DS programs that does not come from a game, compiled beforehand with devkitPro, on Linux.
 With it and a C compiler (3ds/hacer_gcc.sh), PSP-Recomp-3DS.exe only has to compile what it translates from the person's disc image.
 No game takes part: where a game's code would go there is an empty file, and what is made from it is left out."""
-import json, os, shlex, shutil, subprocess, sys, urllib.request
+import json, os, shlex, shutil, subprocess, sys, threading, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -17,15 +17,17 @@ def clean(src, dst):  # (without debugging data, which only makes it bigger and 
 shutil.rmtree(OUT, ignore_errors=True)
 ver = subprocess.run([ARM / "bin/arm-none-eabi-gcc", "-dumpfullversion"], capture_output=True, text=True).stdout.strip(); print("GCC", ver)
 
+one_at_a_time = threading.Lock()
 def pieces(game, g):
     gen = W / "gen" / (game + "_fast"); mods = [m[0] for m in I.MODULES] if game == "ULES01372" else []
     gen.mkdir(parents=True, exist_ok=True); (gen / "stub.c").write_text("")
     for m in mods: (gen / ("prx_" + m)).mkdir(exist_ok=True); (gen / ("prx_" + m) / f"prx_{m}_table.c").write_text("")
     art = W / game / "arte"; art.mkdir(parents=True, exist_ok=True); call(sys.executable, I.ROOT / "3ds/arte.py", game, art)
     d = W / game / "b"
-    conf = subprocess.run(["cmake", "-S", I.ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF", f"-DCMAKE_TOOLCHAIN_FILE={I.ROOT / 'cmake/3ds.cmake'}",
-         f"-DGAME={game}_fast", f"-DGEN_ROOT={W / 'gen'}", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}", f"-DGOW_COMPAT_ID={game}",
-         f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={art / 'icono.png'}"], capture_output=True, text=True)
+    with one_at_a_time:  # (both download the same libraries to the same folder)
+        conf = subprocess.run(["cmake", "-S", I.ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF", f"-DCMAKE_TOOLCHAIN_FILE={I.ROOT / 'cmake/3ds.cmake'}",
+             f"-DGAME={game}_fast", f"-DGEN_ROOT={W / 'gen'}", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}", f"-DGOW_COMPAT_ID={game}",
+             f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={art / 'icono.png'}"], capture_output=True, text=True)
     if conf.returncode: sys.exit("cmake failed:\n" + "\n".join((conf.stdout + conf.stderr).splitlines()[-60:]))
     elf = f"gow_rt_{game}_fast.elf"
     cmds = subprocess.run(["ninja", "-C", d, "-t", "commands", elf], check=True, capture_output=True, text=True).stdout.splitlines()

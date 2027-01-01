@@ -61,6 +61,7 @@ int g_one_core;  /* --one-core: translate on the game's core */
 /* --- addresses ------------------------------------------------------------------------------- */
 static uint32_t g_vmap[4096];  /* per 512 bytes of VRAM: the RAM a transfer filled them from, or 0 */
 static uint32_t g_pa[RAM_SIZE >> 12];  /* physical address of every page of the guest's RAM; 0: unknown */
+static int g_copy_mem;
 static int g_direct;           /* the GPU can read the guest's RAM */
 
 static uint32_t resolve(uint32_t a) {
@@ -103,12 +104,13 @@ static void map_pages(void) {
         if (pa - 0x20000000u < 0x08000000u) { g_pa[i] = pa; pieces += pa != last + 0x1000; last = pa; }
         else bad++;
     }
-    g_direct = have && !bad;
+    g_direct = have && !bad && !g_copy_mem;
     const Result res = svcFlushProcessDataCache(CUR_PROCESS_HANDLE, RAM_LO, 4096);
     g_flush_luma = R_FAILED(res);
     printf("[ge3ds] memoria para la GPU: %s (%lu tramos, %lu paginas sin direccion, volcado %08lX, Luma %lX)\n", g_direct ? "directa" : "por copia",
            (unsigned long)pieces, (unsigned long)bad, (unsigned long)res, (unsigned long)luma);
 }
+void rt_ge3ds_copy_mem(void) { g_copy_mem = 1; g_direct = 0; }  /* --copy-mem: as on a console where the chip cannot read it */
 /* physical address of n bytes of guest RAM, 0 when the GPU cannot read them in one piece */
 static uint32_t ram_pa(uint32_t a, uint32_t n) {
     a -= RAM_LO;
