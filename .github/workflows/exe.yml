@@ -57,13 +57,17 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: bin, path: build/exe/bin }
       - name: Install devkitPro
+        # Its installer has no silent mode: here its packages go into the MSYS2 that this machine has, laid out as the installer does.
+        # (TrustAll: a throwaway machine, and nothing made here is published)
         shell: pwsh
         timeout-minutes: 15
         run: |
-          Invoke-WebRequest https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe -OutFile dkp.exe
-          $p = Start-Process ./dkp.exe -ArgumentList '/S' -PassThru
-          if (-not $p.WaitForExit(600000)) { $p.Kill(); 'it did not end' }
-          Get-ChildItem C:/devkitPro -ErrorAction SilentlyContinue
+          $conf = "`n[dkp-libs]`nSigLevel = Optional TrustAll`nServer = https://pkg.devkitpro.org/packages`n`n[dkp-windows]`nSigLevel = Optional TrustAll`nServer = https://pkg.devkitpro.org/packages/windows/`$arch/`n"
+          Add-Content C:/msys64/etc/pacman.conf $conf
+          C:/msys64/usr/bin/bash.exe -lc "pacman -Sy --noconfirm && pacman -S --needed --noconfirm cmake make 3ds-dev 3ds-libpng 3ds-zlib" 2>&1 | Select-Object -Last 25
+          New-Item -ItemType Junction -Path C:/devkitPro -Target C:/msys64/opt/devkitpro | Out-Null
+          New-Item -ItemType Junction -Path C:/msys64/opt/devkitpro/msys2 -Target C:/msys64 | Out-Null
+          Get-ChildItem C:/devkitPro, C:/devkitPro/tools/bin -Name
       - run: pip install pillow && python 3ds/probar_programa.py
       - if: always()
-        run: for f in build/logs/*; do echo "=== $f"; tail -25 "$f"; done
+        run: shopt -s nullglob; for f in build/logs/*; do echo "=== $f"; tail -25 "$f"; done
