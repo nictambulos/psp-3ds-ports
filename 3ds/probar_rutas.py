@@ -18,7 +18,7 @@ target_link_options(m PRIVATE "-Wl,-T,${CMAKE_SOURCE_DIR}/none.ld")
 def call(*c):
     r = subprocess.run([str(x) for x in c], env=I.unix_env(dkp), capture_output=True, text=True); print(">", *c); print(r.stdout[-3000:], r.stderr[-3000:], flush=True); assert not r.returncode
 cmake = dkp / "msys2/usr/bin/cmake.exe"
-call(cmake, "-S", I.msys(src), "-B", I.msys(src / "b"), "-G", "Unix Makefiles", "-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
+call(cmake, "-S", I.msys(src), "-B", I.msys(src / "b"), "-G", "Unix Makefiles", "-DCMAKE_MAKE_PROGRAM=/usr/bin/make", "-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
      "-DCMAKE_C_COMPILER=" + gcc, "-DGOW_SD_DIR=sdmc:/3ds/gow-psp", "-DGOW_GAME_NAME=God of War: Ghost of Sparta")
 call(cmake, "--build", I.msys(src / "b"), "-j", 2, "--verbose")
 exe = next(p for p in (src / "b").iterdir() if p.stem == "m" and p.is_file())

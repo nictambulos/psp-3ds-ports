@@ -125,7 +125,8 @@ def devkitpro_windows(log=print):
 def unix_env(dkp):
     # (the compiler is a Windows program: what looks like a path in its options is rewritten, which "sdmc:/3ds" must not be)
     return {**os.environ, "DEVKITPRO": "/opt/devkitpro", "DEVKITARM": "/opt/devkitpro/devkitARM", "MSYSTEM": "MSYS", "MSYS2_ARG_CONV_EXCL": "-DRT_;-DGOW_",
-            "PATH": str(dkp / "msys2/usr/bin") + os.pathsep + os.environ.get("PATH", "")}
+            # (nothing else from this computer: another make or compiler in the way would be taken)
+            "PATH": os.pathsep.join([str(dkp / "msys2/usr/bin"), os.environ.get("SystemRoot", "C:/Windows") + "/System32"])}
 
 def devkitpro():
     for d in (os.environ.get("DEVKITPRO"), "/opt/devkitpro", Path.home() / "devkitpro"):
@@ -216,7 +217,7 @@ def program(game, dkp, jobs):
     if WIN: cmake, style, at, env = dkp / "msys2/usr/bin/cmake.exe", "Unix Makefiles", msys, unix_env(dkp)
     run([cmake, "-S", at(ROOT), "-B", at(d), "-G", style, "-DCMAKE_BUILD_TYPE=Release", "-DGOW_WINDOW=OFF",
          f"-DCMAKE_TOOLCHAIN_FILE={at(ROOT / 'cmake/3ds.cmake')}", f"-DGAME={game}_fast", f"-DGOW_SD_DIR=sdmc:/3ds/{g['dir']}", f"-DGOW_DISC_NAME={g['iso']}",
-         f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={at(art / 'icono.png')}"], "3ds-configurar", env=env)
+         *(["-DCMAKE_MAKE_PROGRAM=/usr/bin/make"] if WIN else []), f"-DGOW_COMPAT_ID={game}", f"-DGOW_GAME_NAME={g['name']}", f"-DGOW_ICON={at(art / 'icono.png')}"], "3ds-configurar", env=env)
     run([cmake, "--build", at(d), "-j", jobs], "3ds-compilar", env=env)
     name = d / f"gow_rt_{game}_fast"
     banner, icon = art / "banner.bnr", art / "icono.icn"
