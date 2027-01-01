@@ -179,7 +179,7 @@ void rt_co_report(void);
 /* Ghost of Sparta: FUN_00261854, animation controllers slower than 0.5 ms per frame (rt_gamefix.c) */
 void rt_gos_advance_controller(RtCtx *c);
 /* Ghost of Sparta: who is told of a hit (rt_gamefix.c) */
-uint32_t rt_gos_listener(uint32_t target, uint32_t fn, uint32_t obj);
+uint32_t rt_gos_listener(uint32_t obj);
 void rt_gos_listener_added(uint32_t list, uint32_t fn, uint32_t obj);
 void rt_bad_jump(RtCtx *c, uint32_t pc, uint32_t target);
 void rt_trap(RtCtx *c, uint32_t pc, uint32_t word, const char *what);

@@ -114,21 +114,22 @@ void rt_gos_advance_controller(RtCtx *c) {
  *
  * What can be hit keeps a sorted list of whom to tell, {function, object, order} (pointer at +0x160, count at +0x174).
  * On an Old 3DS the first hit on an enemy of the first fight once ended the program: the entry of 0x088DC77C held the
- * enemy itself in place of the object that asked to be told, and that function reads a pointer there that an enemy has
- * not. How the entry came to be so is not known: it does not happen in an emulator, with slow reads either. Here the
- * right object is put back (it is remembered from when it asked; +0x44 in it is the enemy), or that one call is left
- * out, and the log gets the list. */
+ * enemy itself in place of the object that asked to be told, and that function goes through a pointer at +0x28 that an
+ * enemy has not. How the entry came to be so is not known: it does not happen in an emulator, with slow reads either.
+ * Here, where that function begins (two others go through the list), the right object is put back: it is remembered from
+ * when it asked, and the enemy is at +0x44 in it. Without one the function is left out. The log gets the list. */
 #define GOS_REACT 0x088DC77Cu
 static struct { uint32_t target, obj; } g_react[128];
 static uint32_t g_react_n;
 static int g_react_told;
 
-static int gos_ram(uint32_t a) { return a - 0x08800000u < 0x01800000u && !(a & 3); }
-static int gos_react_ok(uint32_t target, uint32_t obj) { return gos_ram(obj) && obj != target && gos_ram(rt_r32(obj + 0x28)); }
+static int gos_ram(uint32_t a) { return a - 0x08800000u < 0x01800000u - 0x400u && !(a & 3); }
+static int gos_react_ok(uint32_t obj) { return gos_ram(obj) && gos_ram(rt_r32(obj + 0x28)); }
 static void gos_list(const char *what, uint32_t target) {
-    const uint32_t n = rt_r32(target + 0x174), e = rt_r32(target + 0x160);
     if (g_react_told++ >= 12) return;
-    printf("[avisos] %s: golpeado %08lX, lista %08lX, %lu:", what, (unsigned long)target, (unsigned long)e, (unsigned long)n);
+    const int in = gos_ram(target);
+    const uint32_t n = in ? rt_r32(target + 0x174) : 0, e = in ? rt_r32(target + 0x160) : 0;
+    printf("[avisos] %s: %08lX, lista %08lX, %lu:", what, (unsigned long)target, (unsigned long)e, (unsigned long)n);
     for (uint32_t i = 0; i < n && i < 16 && gos_ram(e); i++)
         printf(" %lX %lX %lu,", (unsigned long)rt_r32(e + i * 12), (unsigned long)rt_r32(e + i * 12 + 4), (unsigned long)rt_r32(e + i * 12 + 8));
     printf("\n");
@@ -139,20 +140,21 @@ void rt_gos_listener_added(uint32_t list, uint32_t fn, uint32_t obj) {
     const uint32_t n = rt_r32(list + 24), e = rt_r32(list + 4);
     g_react[g_react_n % 128].target = list - 0x15Cu;
     g_react[g_react_n++ % 128].obj = obj;
-    for (uint32_t i = 0; i < n; i++) if (rt_r32(e + i * 12) == fn && rt_r32(e + i * 12 + 4) == obj) return;
+    for (uint32_t i = 0; i < n && i < 64; i++) if (rt_r32(e + i * 12) == fn && rt_r32(e + i * 12 + 4) == obj) return;
     gos_list("una entrada no quedo apuntada", list - 0x15Cu);
 }
-/* before the call: the object to call it with, or 0xFFFFFFFF for none */
-uint32_t rt_gos_listener(uint32_t target, uint32_t fn, uint32_t obj) {
-    if (__builtin_expect(fn != GOS_REACT, 1) || __builtin_expect(gos_react_ok(target, obj), 1)) return obj;
-    gos_list("entrada equivocada", target);
+/* 0x088DC77C begins: the object to go on with, or 0 for none */
+uint32_t rt_gos_listener(uint32_t obj) {
+    if (__builtin_expect(gos_react_ok(obj), 1)) return obj;
+    gos_list("entrada equivocada", obj);
     for (uint32_t k = g_react_n, i = 0; k && i < 128; k--, i++) {
-        const uint32_t o = g_react[(k - 1) % 128].obj;
-        if (g_react[(k - 1) % 128].target != target || !gos_react_ok(target, o) || rt_r32(o + 0x44) != target) continue;
+        const uint32_t target = g_react[(k - 1) % 128].target, o = g_react[(k - 1) % 128].obj;
+        if (target != obj || !gos_react_ok(o) || rt_r32(o + 0x44) != target) continue;
         const uint32_t n = rt_r32(target + 0x174), e = rt_r32(target + 0x160);
-        for (uint32_t j = 0; j < n && j < 64 && gos_ram(e); j++) if (rt_r32(e + j * 12) == fn && rt_r32(e + j * 12 + 4) == obj) rt_w32(e + j * 12 + 4, o);
+        for (uint32_t j = 0; j < n && j < 64 && gos_ram(e); j++)
+            if (rt_r32(e + j * 12) == GOS_REACT && rt_r32(e + j * 12 + 4) == obj) rt_w32(e + j * 12 + 4, o);
         if (g_react_told <= 12) printf("[avisos] corregida: %08lX\n", (unsigned long)o);
         return o;
     }
-    return 0xFFFFFFFFu;
+    return 0;
 }

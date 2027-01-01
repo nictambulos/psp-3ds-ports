@@ -9,7 +9,7 @@
   },
   "_comment_checks": "Checks put into a translated function (fast emitter): address -> [text that is there once, what takes its place].",
   "UCES01401_checks": {
-    "0x08849EAC": [["  RT_FN(t8849FF0)(", "  if ((r6 = rt_gos_listener(r16, r7, r6)) != 0xFFFFFFFFu) RT_FN(t8849FF0)("]],
+    "0x088DC77C": [["  r29 = r29 + 0xFFFFFEC0u; c->r[29] = r29; h29 = RT_SP(r29);\n  r17 = r6;\n", "  if (!(r6 = rt_gos_listener(r6))) return 0u;\n  r29 = r29 + 0xFFFFFEC0u; c->r[29] = r29; h29 = RT_SP(r29);\n  r17 = r6;\n"]],
     "0x0884ACCC": [["  r2 = f_08B87D08(r4, r5, r6, r7);\n", "  r2 = f_08B87D08(r4, r5, r6, r7);\n  rt_gos_listener_added(r12, r13, r3);\n"]]
   }
 }
