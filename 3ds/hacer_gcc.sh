@@ -18,9 +18,11 @@ COMMON="--build=x86_64-linux-gnu --host=x86_64-w64-mingw32 --target=arm-none-eab
 export CC_FOR_BUILD=gcc CXX_FOR_BUILD=g++ CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix  # (GCC wants std::mutex)
 export CFLAGS="-O2" CXXFLAGS="-O2" LDFLAGS="-static -s"
 rm -rf "$OUT" b1 b2; mkdir b1 b2
-# (-static goes with the compiler here: libtool drops it from LDFLAGS, and then as.exe and ld.exe ask for a .dll that Windows does not have)
-(cd b1; CC="$CC -static" CXX="$CXX -static" ../binutils/configure $COMMON --disable-shared --disable-plugins --disable-gdb --disable-gprofng --disable-gprof --enable-poison-system-directories >log 2>&1 || { tail -40 log; exit 1; }
-  make -j"$(nproc)" all-gas all-ld MAKEINFO=true >log2 2>&1 && make install-gas install-ld MAKEINFO=true >>log2 2>&1 || { tail -40 log2; exit 1; })
+(cd b1; ../binutils/configure $COMMON --disable-shared --disable-plugins --disable-gdb --disable-gprofng --disable-gprof --enable-poison-system-directories >log 2>&1 || { tail -40 log; exit 1; }
+  make -j"$(nproc)" all-gas all-ld MAKEINFO=true >log2 2>&1 || { tail -40 log2; exit 1; }
+  # (linked once more, by libtool's own name for it: it drops -static, and then these two ask for a .dll that Windows does not have)
+  rm -f gas/as-new.exe ld/ld-new.exe; make -C gas as-new.exe LDFLAGS="-all-static -s" >>log2 2>&1 && make -C ld ld-new.exe LDFLAGS="-all-static -s" >>log2 2>&1 || { tail -40 log2; exit 1; }
+  make install-gas install-ld MAKEINFO=true >>log2 2>&1 || { tail -40 log2; exit 1; })
 (cd b2; ../gcc/configure $COMMON --enable-languages=c --with-gnu-as --with-gnu-ld --with-march=armv4t --enable-multilib --enable-interwork \
     --enable-threads=posix --disable-win32-registry --disable-libssp --disable-libgomp --disable-shared --disable-lto --disable-plugin --disable-libcc1 \
     --with-newlib --with-native-system-header-dir=/include --with-sysroot="$OUT/arm-none-eabi" --disable-tm-clone-registry --disable-__cxa_atexit \
