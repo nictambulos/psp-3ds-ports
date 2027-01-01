@@ -58,8 +58,22 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
 ## Instalar
 
 **Necesitas:** una Old 3DS con [Luma3DS](https://github.com/LumaTeam/Luma3DS) y el Homebrew Launcher, haber pasado
-[DSP1](https://github.com/zoogie/DSP1) una vez (para el sonido), la ISO de **tu** juego y un PC con Linux. En Windows
-se puede intentar dentro de WSL2 con Ubuntu, pero eso **no está probado**.
+[DSP1](https://github.com/zoogie/DSP1) una vez (para el sonido), la ISO de **tu** juego y un PC con Linux o Windows.
+
+### En Windows (experimental, sin probar en un PC real)
+
+1. Descarga el repo con **Code > Download ZIP** y **extráelo entero**.
+2. Haz doble clic en **`instalar.bat`**, no en `instalar.py`, y elige tu ISO.
+3. Si te falta Ubuntu (WSL2), te ofrece instalarlo. Reinicia, abre *Ubuntu* una vez para crear tu usuario y vuelve a abrir
+   `instalar.bat`. Él instala el resto; te pedirá tu clave de Ubuntu.
+4. El resultado queda en la carpeta `salida`. Copia su carpeta `3ds` a la raíz de la SD.
+
+Para ir rápido deja fuera las cinemáticas. Si las quieres: `instalar.bat JUEGO.iso movies`.
+
+Si devkitPro no deja descargar su instalador, se abre su página: guarda `install-devkitpro-pacman` junto a `instalar.bat` y
+ábrelo otra vez. Si algo falla, abre un issue con el texto de la ventana.
+
+### En Linux
 
 1. Instala lo necesario. En Ubuntu o Debian:
 
@@ -174,7 +188,8 @@ built for the 3DS, over a runtime that stands in for the PSP.
 - Neither game has been finished on the console. Expect crashes and save often. The fix for leaving with HOME is not confirmed on
   hardware yet, and the **`.cia` has not been tested on a real console** (the `.3dsx` has).
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
-  `.cia` and the SD folder on your PC (Linux; WSL2 untested). Do not share what it makes: it contains the game's code.
+  `.cia` and the SD folder on your PC.
+  **On Windows, extract the whole ZIP and open `instalar.bat`** (experimental, uses WSL2, not yet tested on a real PC). Do not share what it makes: it contains the game's code.
 - **AI use:** Claude (Anthropic), through Claude Code, did the technical work, and other AI assistants took part. I directed it
   and tested on my console.
 - Based on **[gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp)** by DrummingBird1, and published under the same

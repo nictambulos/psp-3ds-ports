@@ -90,7 +90,7 @@ def devkitpro():
                   "  sudo dkp-pacman -S 3ds-dev 3ds-libpng 3ds-zlib")
 
 def check():
-    if sys.platform != "linux": raise Problem("El instalador funciona en Linux. En Windows, úsalo dentro de WSL2 (Ubuntu).")
+    if sys.platform != "linux": raise Problem("El instalador funciona en Linux. En Windows, abre instalar.bat.")
     miss = [c for c in ("cmake", "ninja", "gcc", "g++") if not shutil.which(c)]
     if miss: raise Problem("Falta " + ", ".join(miss) + ". En Ubuntu o Debian:\n  sudo apt install build-essential cmake ninja-build python3-gi gir1.2-gtk-3.0 python3-pil fonts-urw-base35")
     try: import PIL  # noqa: F401
@@ -324,6 +324,10 @@ def window():
     return w, Gtk
 
 def main():
+    if sys.platform != "linux":
+        print("En Windows abre instalar.bat, no este archivo. / On Windows open instalar.bat, not this file.")
+        if len(sys.argv) == 1: input("Enter...")
+        return 1
     if len(sys.argv) == 1:
         try: _, gtk = window()
         except (ImportError, ValueError, AttributeError, TypeError): print("No se puede abrir la ventana (python3-gi y gir1.2-gtk-3.0). Sin ella: ./instalar.py JUEGO.iso [SALIDA]"); return 1
