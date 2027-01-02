@@ -31,8 +31,8 @@ Lo que **falla o no está comprobado**:
 
 - Ningún juego se ha terminado en la consola. Habrá cuelgues más adelante: guarda seguido.
 - En God of War el stick puede gastar magia solo en algún momento.
-- Una persona avisó de que, en su Old 3DS, God of War se veía roto y se cerraba en la primera pelea. Lo primero está corregido. El
-  cierre se evita, pero **su origen no se conoce** y no se ha podido repetir fuera de su consola. Si se cierra, manda el archivo
+- God of War se ha cerrado en las peleas en dos Old 3DS, la última vez con la v0.2. La v0.3 lleva una protección más amplia, **sin
+  probar todavía en una consola**, y **el origen no se conoce**: en el emulador no ocurre. Si se cierra, manda el archivo
   `log.txt` de la carpeta del juego en la SD: ahora dice por qué.
 - Salir con HOME se quedaba colgado. Hay un arreglo, **todavía sin confirmar en la consola**.
 - El `.cia` arranca en una Old 3DS real (God of War, por el aviso de arriba), pero está menos probado que el `.3dsx`: si dudas, usa ese.
@@ -192,8 +192,8 @@ built for the 3DS, over a runtime that stands in for the PSP.
   at 19 to 20 fps.
 - Neither game has been finished on the console. Expect crashes and save often. The fix for leaving with HOME is not confirmed on
   hardware yet, and the `.cia` is less tested than the `.3dsx`.
-- Somebody reported broken characters and a crash in God of War's first fight on an Old 3DS. The characters are fixed. The crash is
-  worked around, but **its cause is not known**: it never happened outside that console. If it closes, please send `log.txt` from
+- God of War has crashed in fights on two Old 3DS consoles, the last time with v0.2. v0.3 has a wider protection, **not tried on a
+  console yet**, and **the cause is not known**: it does not happen in the emulator. If it closes, please send `log.txt` from
   the game's folder on the SD card.
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
