@@ -83,7 +83,7 @@ typedef struct KThread {
     int32_t exit_status;
     int64_t ready_seq;
     int delete_on_exit;
-    RtCtx ctx;
+    RtCtx ctx __attribute__((aligned(8)));  /* (the compiler stores its registers in pairs) */
     RtFiber *fiber;
 } KThread;
 

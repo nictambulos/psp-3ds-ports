@@ -58,6 +58,12 @@ int g_one_core;  /* --one-core: translate on the game's core */
 #define NRUN 2048
 #define RUN_COPY 512u         /* rows of PRIMs up to this many vertices are copied per frame */
 
+/* Fog is a cut only in Peace Walker: without it the colours of a scene change at once */
+#ifdef RT_PRX_LOADER
+#define FOG_CUT (g_detail >= 2)
+#else
+#define FOG_CUT 0
+#endif
 /* --- addresses ------------------------------------------------------------------------------- */
 static uint32_t g_vmap[4096];  /* per 512 bytes of VRAM: the RAM a transfer filled them from, or 0 */
 static uint32_t g_pa[RAM_SIZE >> 12];  /* physical address of every page of the guest's RAM; 0: unknown */
@@ -1046,7 +1052,7 @@ static void set_pv(void) {
 }
 
 static void set_fogrow(void) {
-    if (g_through || g_detail >= 2 || !(ge.cmd[GE_CMD_FOGENABLE] & 1)) {
+    if (g_through || FOG_CUT || !(ge.cmd[GE_CMD_FOGENABLE] & 1)) {
         if (g_fog_ident) return;
         static const float id[4] = { 0, 0, 0, 1 };
         g_fog_ident = 1;
@@ -1110,7 +1116,7 @@ static void set_light(const VF *f) {
 #ifdef RT_PRX_LOADER
         const int max_lights = g_detail >= 2 ? 0 : g_detail == 1 ? 1 : 2;
 #else
-        const int max_lights = g_detail >= 2 ? 1 : g_detail == 1 ? 2 : 3;
+        const int max_lights = 3;  /* always: the chip works out three anyway, and with fewer people went dark or pale at once */
 #endif
         float s = 1.0f, inv_s = 1.0f;
         for (int i = 0; i < 4; i++) {
@@ -1273,7 +1279,7 @@ static void set_tev(void) {
         /* the font shrinks to 5/6 on this screen, and its edges get soft: more contrast for them, (a - 0.15) * 2 */
         src = 0x030u | 0x0E3u << 16; com = 1u | 5u << 16; col = 38u << 24; scale |= 1u << 16;
     }
-    const int fog = !g_through && g_detail < 2 && (c[GE_CMD_FOGENABLE] & 1);
+    const int fog = !g_through && !FOG_CUT && (c[GE_CMD_FOGENABLE] & 1);
     const uint32_t s1_src = fog ? (0x4EFu | (0x00Fu << 16)) : (0x00Fu | (0x00Fu << 16));  /* (alpha: what came before, by the vertex's for letters) */
     const uint32_t s1_com = (fog ? 4u : 0u) | (scale >> 16 ? 1u << 16 : 0);
     const uint32_t s1_col = fog ? ((c[GE_CMD_FOGCOLOR] & 0xFFFFFFu) | 0xFF000000u) : 0u;

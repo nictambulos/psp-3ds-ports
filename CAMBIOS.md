@@ -1,5 +1,19 @@
 # Cambios / Changes
 
+## v0.3-beta (1 de enero de 2027)
+
+**God of War: Ghost of Sparta**
+
+- **Kratos ya no se pone negro o pálido de golpe.** Cuando el juego iba cargado se apagaban dos de sus tres luces, y la niebla. Ahora
+  se quedan siempre.
+- **Cierres en las peleas:** la protección de la v0.2 solo vigilaba un aviso, y en una Old 3DS falló otro. Ahora vigila todos: el que
+  ya no existe se salta y el equivocado se corrige, y queda apuntado en `log.txt`. **La causa sigue sin conocerse.**
+
+**Los dos juegos:** logos nuevos para el menú HOME, dibujados para este port.
+
+**English.** God of War: Kratos no longer goes dark or pale at once (two of his three lights, and the fog, were switched off under load);
+the protection against crashes in fights now watches every listener, not one. Their cause is still not known. Both: new HOME menu logos.
+
 ## v0.2-beta (1 de enero de 2027)
 
 **Windows**

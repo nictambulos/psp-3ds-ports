@@ -112,49 +112,81 @@ void rt_gos_advance_controller(RtCtx *c) {
 
 /* Ghost of Sparta (UCES01401): who is told of a hit
  *
- * What can be hit keeps a sorted list of whom to tell, {function, object, order} (pointer at +0x160, count at +0x174).
- * On an Old 3DS the first hit on an enemy of the first fight once ended the program: the entry of 0x088DC77C held the
- * enemy itself in place of the object that asked to be told, and that function goes through a pointer at +0x28 that an
- * enemy has not. How the entry came to be so is not known: it does not happen in an emulator, with slow reads either.
- * Here, where that function begins (two others go through the list), the right object is put back: it is remembered from
- * when it asked, and the enemy is at +0x44 in it. Without one the function is left out. The log gets the list. */
-#define GOS_REACT 0x088DC77Cu
-static struct { uint32_t target, obj; } g_react[128];
-static uint32_t g_react_n;
-static int g_react_told;
+ * What can be hit keeps a sorted list of whom to tell, {function, object, order} (pointer at +0x160, count at +0x174), and
+ * two functions go through it. On two Old 3DS the game ended there: a function got an object that was not its own, with
+ * different functions each time. Why is not known; it does not happen in an emulator. So what is put in and taken out is
+ * remembered here, and looked up before each call: an object that is gone, or whose memory is something else now, is not
+ * called, and a wrong one is put right. What was never seen being put in is called as the game does. */
+typedef struct { uint32_t target, fn, obj, kind; } Tell;  /* kind: what the memory was; fn with bit 0: taken out */
+#define TELL_ROW 32
+static Tell g_tell[128][TELL_ROW];
+static uint8_t g_tell_at[128];
+static int g_tell_told;
+#define TELL_COMP 0x434F4D50u  /* 'COMP', in the header of the game's components; the kind comes after it */
 
 static int gos_ram(uint32_t a) { return a - 0x08800000u < 0x01800000u - 0x400u && !(a & 3); }
-static int gos_react_ok(uint32_t obj) { return gos_ram(obj) && gos_ram(rt_r32(obj + 0x28)); }
-static void gos_list(const char *what, uint32_t target) {
-    if (g_react_told++ >= 12) return;
-    const int in = gos_ram(target);
-    const uint32_t n = in ? rt_r32(target + 0x174) : 0, e = in ? rt_r32(target + 0x160) : 0;
-    printf("[avisos] %s: %08lX, lista %08lX, %lu:", what, (unsigned long)target, (unsigned long)e, (unsigned long)n);
+static Tell *tell_row(uint32_t target) { return g_tell[(target >> 4) * 2654435761u >> 25]; }
+static uint32_t tell_kind(uint32_t obj) { return gos_ram(obj) && rt_r32(obj + 16) == TELL_COMP ? rt_r32(obj + 20) | 1u : 0; }
+/* the two that were seen to fail go through a pointer in the object */
+static int tell_sound(uint32_t fn, uint32_t obj) {
+    if (fn == 0x088DC77Cu) return gos_ram(obj) && gos_ram(rt_r32(obj + 0x28));
+    if (fn == 0x088DB120u) return gos_ram(obj) && gos_ram(rt_r32(obj + 0x20));
+    return 1;
+}
+static void tell_log(const char *what, uint32_t target, uint32_t at, uint32_t fn, uint32_t obj) {
+    if (g_tell_told++ >= 24) return;
+    const uint32_t n = rt_r32(target + 0x174), e = rt_r32(target + 0x160);
+    printf("[avisos] %s: golpeado %08lX, %lu de %lu, funcion %08lX, objeto %08lX, lista %08lX:", what, (unsigned long)target,
+           (unsigned long)at, (unsigned long)n, (unsigned long)fn, (unsigned long)obj, (unsigned long)e);
     for (uint32_t i = 0; i < n && i < 16 && gos_ram(e); i++)
         printf(" %lX %lX %lu,", (unsigned long)rt_r32(e + i * 12), (unsigned long)rt_r32(e + i * 12 + 4), (unsigned long)rt_r32(e + i * 12 + 8));
+    printf(" apuntados:");
+    const Tell *r = tell_row(target);
+    for (int i = 0; i < TELL_ROW; i++) if (r[i].target == target)
+        printf(" %lX%s %lX %lX,", (unsigned long)(r[i].fn & ~1u), r[i].fn & 1 ? " (quitado)" : "", (unsigned long)r[i].obj, (unsigned long)r[i].kind);
     printf("\n");
 }
-/* after an entry was put in: is it there? */
+/* after an entry was put in */
 void rt_gos_listener_added(uint32_t list, uint32_t fn, uint32_t obj) {
-    if (fn != GOS_REACT) return;
-    const uint32_t n = rt_r32(list + 24), e = rt_r32(list + 4);
-    g_react[g_react_n % 128].target = list - 0x15Cu;
-    g_react[g_react_n++ % 128].obj = obj;
-    for (uint32_t i = 0; i < n && i < 64; i++) if (rt_r32(e + i * 12) == fn && rt_r32(e + i * 12 + 4) == obj) return;
-    gos_list("una entrada no quedo apuntada", list - 0x15Cu);
-}
-/* 0x088DC77C begins: the object to go on with, or 0 for none */
-uint32_t rt_gos_listener(uint32_t obj) {
-    if (__builtin_expect(gos_react_ok(obj), 1)) return obj;
-    gos_list("entrada equivocada", obj);
-    for (uint32_t k = g_react_n, i = 0; k && i < 128; k--, i++) {
-        const uint32_t target = g_react[(k - 1) % 128].target, o = g_react[(k - 1) % 128].obj;
-        if (target != obj || !gos_react_ok(o) || rt_r32(o + 0x44) != target) continue;
-        const uint32_t n = rt_r32(target + 0x174), e = rt_r32(target + 0x160);
-        for (uint32_t j = 0; j < n && j < 64 && gos_ram(e); j++)
-            if (rt_r32(e + j * 12) == GOS_REACT && rt_r32(e + j * 12 + 4) == obj) rt_w32(e + j * 12 + 4, o);
-        if (g_react_told <= 12) printf("[avisos] corregida: %08lX\n", (unsigned long)o);
-        return o;
+    const uint32_t target = list - 0x15Cu, n = rt_r32(list + 24), e = rt_r32(list + 4);
+    Tell *r = tell_row(target), *to = NULL;
+    for (int i = 0; i < TELL_ROW; i++) {
+        if (r[i].target == target && (n <= 1 || ((r[i].fn & ~1u) == fn && r[i].obj == obj))) r[i].target = 0;  /* (a new list) */
+        if (!r[i].target) to = &r[i];
     }
-    return 0;
+    for (int i = 0; i < TELL_ROW && !to; i++) if (r[i].fn & 1) to = &r[i];
+    if (!to) to = &r[g_tell_at[(r - g_tell[0]) / TELL_ROW]++ % TELL_ROW];
+    *to = (Tell){ target, fn, obj, tell_kind(obj) };
+    for (uint32_t i = 0; i < n && i < 64; i++) if (rt_r32(e + i * 12) == fn && rt_r32(e + i * 12 + 4) == obj) return;
+    tell_log("no quedo apuntado", target, n, fn, obj);
+}
+/* before an entry is taken out; obj 0: the first one of this function */
+void rt_gos_listener_gone(uint32_t list, uint32_t fn, uint32_t obj) {
+    const uint32_t target = list - 0x15Cu, n = rt_r32(list + 24), e = rt_r32(list + 4);
+    for (uint32_t i = 0; i < n && i < 64 && !obj; i++) if (rt_r32(e + i * 12) == fn) obj = rt_r32(e + i * 12 + 4);
+    Tell *r = tell_row(target);
+    for (int i = 0; i < TELL_ROW; i++) if (r[i].target == target && r[i].fn == fn && r[i].obj == obj) { r[i].fn |= 1u; return; }
+}
+/* before the call of entry at: the object to call it with, or 0xFFFFFFFF for none */
+uint32_t rt_gos_tell(uint32_t target, uint32_t at, uint32_t fn, uint32_t obj) {
+    const uint32_t n = rt_r32(target + 0x174);
+    if (at >= n) { tell_log("la lista se acorto", target, at, fn, obj); return 0xFFFFFFFFu; }  /* (what is left after its end) */
+    Tell *r = tell_row(target), *same = NULL, *other = NULL, *gone = NULL;
+    for (int i = 0; i < TELL_ROW; i++) {
+        if (r[i].target != target || (r[i].fn & ~1u) != fn) continue;
+        if (r[i].fn & 1) { if (r[i].obj == obj) gone = &r[i]; }
+        else if (r[i].obj == obj) same = &r[i];
+        else if (r[i].kind == tell_kind(r[i].obj) && tell_sound(fn, r[i].obj)) other = &r[i];
+    }
+    const int sound = tell_sound(fn, obj);
+    if (same && same->kind == tell_kind(obj) && sound) return obj;
+    if (!same && !other && !gone && sound) return obj;
+    if (!same && other) {
+        tell_log("objeto equivocado, corregido", target, at, fn, obj);
+        const uint32_t e = rt_r32(target + 0x160);
+        if (gos_ram(e) && rt_r32(e + at * 12) == fn) rt_w32(e + at * 12 + 4, other->obj);
+        return other->obj;
+    }
+    tell_log(same ? "su memoria ya es otra cosa" : gone ? "ya estaba quitado" : "objeto sin sentido", target, at, fn, obj);
+    return 0xFFFFFFFFu;
 }
