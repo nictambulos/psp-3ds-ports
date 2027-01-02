@@ -60,7 +60,7 @@ jobs:
         run: |
           cd build/exe/bin; ls -la; set +e +o pipefail  # (without arguments they show how they are used and give an error)
           for t in makerom bannertool gow_disc; do PATH=/c/Windows/System32:/c/Windows ./$t.exe > out.txt 2>&1; echo "$t $?"; head -3 out.txt; [ -s out.txt ] || exit 1; done
-          PATH=/c/Windows/System32:/c/Windows ./decodifica.exe --movie-test nothing.pmf - > out.txt 2>&1; cat out.txt; grep "PSMF" out.txt || exit 1
+          PATH=/c/Windows/System32:/c/Windows ./decodifica.exe nothing.pmf - > out.txt 2>&1; cat out.txt; grep "PSMF" out.txt || exit 1
           head -c $((480 * 272 * 3 / 2 * 5)) /dev/zero > v.yuv; PATH=/c/Windows/System32:/c/Windows ./cine.exe - v.gmv 400 < v.yuv > out.txt 2>&1; cat out.txt; rm v.yuv v.gmv; grep "5 pictures" out.txt || exit 1
           echo | PATH=/c/Windows/System32:/c/Windows ./musica.exe nothing.iso; r=$?; echo "musica $r"; rm -f out.txt; [ $r -lt 100 ]
       - name: The .exe starts, and each of its steps does

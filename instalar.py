@@ -146,12 +146,12 @@ def tool(name):
     return exe
 
 # --- steps ---
-STUB = ('#include "psp_rt.h"\n/* no game: only --movie-test is used */\n'
+STUB = ('#include "psp_rt.h"\n/* no game: only the tools are used */\n'
         'const char *const RT_GAME_ID = "", *const RT_MODULE_NAME = "";\n'
         'const uint32_t RT_IMAGE_BASE = 0x08804000u, RT_IMAGE_SIZE = 0, RT_ENTRY = 0, RT_GP = 0;\n'
         'const RtFuncEntry rt_funcs[] = {{0, 0}};\nconst size_t rt_funcs_count = 0;\n')
 def pc_tools(jobs):
-    """Programs for this computer: gow_disc (decrypts the game's main program) and the runtime, which decodes movies."""
+    """Programs for this computer: gow_disc (decrypts the game's main program) and movie_decode."""
     if FROZEN: return PACK / "bin"  # (made beforehand)
     d = B / "pc"; stub = B / "gen/PC_TOOLS"; stub.mkdir(parents=True, exist_ok=True)
     (stub / "stub.c").write_text(STUB)
@@ -275,18 +275,18 @@ def convert(rt, enc, pmf, tmp, made, tracks, log):
     """One movie: the sound of each language that it has, and then its pictures, straight from the decoder to the encoder."""
     sound = []
     for t in tracks.split():
-        wav = tmp / (t + ".wav"); run([rt, "--movie-test", pmf, f"+{wav}", t], f"{log}-{t}")
+        wav = tmp / (t + ".wav"); run([rt, pmf, f"+{wav}", t], f"{log}-{t}")
         if wav.stat().st_size > 44: sound.append(f"{t}={wav}")
     path = B / "logs" / (log + "-imagen.txt"); quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if WIN else {}
     with open(path, "wb") as f:
-        p = subprocess.Popen([str(rt), "--movie-test", str(pmf), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=f, **quiet)
+        p = subprocess.Popen([str(rt), str(pmf), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=f, **quiet)
         try: run([enc, "-", tmp / made.name, 400, *sound], log, stdin=p.stdout)
         finally: p.stdout.close(); code = p.wait()
     if code: raise Problem(f"Ha fallado un paso ({log}), código {code & 0xFFFFFFFF:X}. Registro completo: {path}")
     os.replace(tmp / made.name, made)
 
 def movies(game, iso, files, pc, out, jobs, step):
-    g = GAMES[game]; enc = pc / "cine.exe" if FROZEN else B / "encode"; rt = pc / ("decodifica.exe" if FROZEN else "gow_rt_PC_TOOLS"); out.mkdir(parents=True, exist_ok=True); work = B / "cine" / game; work.mkdir(parents=True, exist_ok=True)
+    g = GAMES[game]; enc = pc / "cine.exe" if FROZEN else B / "encode"; rt = pc / ("decodifica.exe" if FROZEN else "movie_decode"); out.mkdir(parents=True, exist_ok=True); work = B / "cine" / game; work.mkdir(parents=True, exist_ok=True)
     if not FROZEN: run(["gcc", "-O3", "-march=native", "-o", enc, ROOT / "tools/movie3ds/encode.c", "-lm"], "cine-compilar")
     todo = {}
     for p, at, n in files:  # (the same movie may be there more than once: the name is what tells them apart)

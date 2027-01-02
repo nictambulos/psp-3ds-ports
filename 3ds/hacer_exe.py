@@ -18,8 +18,8 @@ for name, (url, sha) in GET.items():
 stub = ROOT / "build/gen/PC_TOOLS"; stub.mkdir(parents=True, exist_ok=True)
 (stub / "stub.c").write_text(STUB)
 run("cmake", "-S", ROOT, "-B", W / "pc", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++", "-DGAME=PC_TOOLS", "-DGOW_WINDOW=OFF", "-DCMAKE_EXE_LINKER_FLAGS=-static")
-run("cmake", "--build", W / "pc", "--target", "gow_disc", "at3_standalone", "gow_rt")
-shutil.copy(W / "pc/gow_disc.exe", BIN); shutil.copy(W / "pc/gow_rt_PC_TOOLS.exe", BIN / "decodifica.exe")  # (decodes the movies)
+run("cmake", "--build", W / "pc", "--target", "gow_disc", "at3_standalone", "movie_decode")
+shutil.copy(W / "pc/gow_disc.exe", BIN); shutil.copy(W / "pc/movie_decode.exe", BIN / "decodifica.exe")  # (decodes the movies)
 run("gcc", "-O3", "-static", "-o", BIN / "cine.exe", "tools/movie3ds/encode.c", "-lm")
 at3 = next((W / "pc").rglob("libat3_standalone.a")); shim = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/at3shim'}"]
 deps = next(p for p in (ROOT / "build").rglob("at3_decoders.h")).parent

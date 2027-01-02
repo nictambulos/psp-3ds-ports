@@ -252,6 +252,15 @@ if(MSVC)
 endif()
 endif() # desktop EBOOT decryption utility
 
+# Movies for the 3DS (tools/movie3ds): the decoder alone
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Nintendo3DS")
+  add_executable(movie_decode tools/movie3ds/decode.c runtime/rt_mpeg.c)
+  set_target_properties(movie_decode PROPERTIES C_STANDARD 11)
+  target_compile_options(movie_decode PRIVATE -O2)
+  target_include_directories(movie_decode PRIVATE runtime)
+  target_link_libraries(movie_decode PRIVATE at3_standalone openh264_dec)
+endif()
+
 if(GOW_TOOLS_ONLY)
   return()
 endif()
