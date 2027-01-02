@@ -146,14 +146,15 @@ def tool(name):
     return exe
 
 # --- steps ---
+STUB = ('#include "psp_rt.h"\n/* no game: only --movie-test is used */\n'
+        'const char *const RT_GAME_ID = "", *const RT_MODULE_NAME = "";\n'
+        'const uint32_t RT_IMAGE_BASE = 0x08804000u, RT_IMAGE_SIZE = 0, RT_ENTRY = 0, RT_GP = 0;\n'
+        'const RtFuncEntry rt_funcs[] = {{0, 0}};\nconst size_t rt_funcs_count = 0;\n')
 def pc_tools(jobs):
     """Programs for this computer: gow_disc (decrypts the game's main program) and the runtime, which decodes movies."""
     if FROZEN: return PACK / "bin"  # (made beforehand)
     d = B / "pc"; stub = B / "gen/PC_TOOLS"; stub.mkdir(parents=True, exist_ok=True)
-    (stub / "stub.c").write_text('#include "psp_rt.h"\n/* no game: only --movie-test is used */\n'
-        'const char *const RT_GAME_ID = "", *const RT_MODULE_NAME = "";\n'
-        'const uint32_t RT_IMAGE_BASE = 0x08804000u, RT_IMAGE_SIZE = 0, RT_ENTRY = 0, RT_GP = 0;\n'
-        'const RtFuncEntry rt_funcs[] = {{0, 0}};\nconst size_t rt_funcs_count = 0;\n')
+    (stub / "stub.c").write_text(STUB)
     run(["cmake", "-S", ROOT, "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DGAME=PC_TOOLS", "-DGOW_WINDOW=OFF"], "pc-configurar")
     run(["cmake", "--build", d, "-j", jobs], "pc-compilar")
     return d
@@ -270,9 +271,23 @@ def music(pc, iso, files):
     (B / "musica.txt").write_text(todo)
     with open(B / "musica.txt", "rb") as f: run([conv, iso], "musica-convertir", stdin=f)
 
+def convert(rt, enc, pmf, tmp, made, tracks, log):
+    """One movie: the sound of each language that it has, and then its pictures, straight from the decoder to the encoder."""
+    sound = []
+    for t in tracks.split():
+        wav = tmp / (t + ".wav"); run([rt, "--movie-test", pmf, f"+{wav}", t], f"{log}-{t}")
+        if wav.stat().st_size > 44: sound.append(f"{t}={wav}")
+    path = B / "logs" / (log + "-imagen.txt"); quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if WIN else {}
+    with open(path, "wb") as f:
+        p = subprocess.Popen([str(rt), "--movie-test", str(pmf), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=f, **quiet)
+        try: run([enc, "-", tmp / made.name, 400, *sound], log, stdin=p.stdout)
+        finally: p.stdout.close(); code = p.wait()
+    if code: raise Problem(f"Ha fallado un paso ({log}), código {code & 0xFFFFFFFF:X}. Registro completo: {path}")
+    os.replace(tmp / made.name, made)
+
 def movies(game, iso, files, pc, out, jobs, step):
-    g = GAMES[game]; enc = B / "encode"; out.mkdir(parents=True, exist_ok=True); work = B / "cine" / game; work.mkdir(parents=True, exist_ok=True)
-    run(["gcc", "-O3", "-march=native", "-o", enc, ROOT / "tools/movie3ds/encode.c", "-lm"], "cine-compilar")
+    g = GAMES[game]; enc = pc / "cine.exe" if FROZEN else B / "encode"; rt = pc / ("decodifica.exe" if FROZEN else "gow_rt_PC_TOOLS"); out.mkdir(parents=True, exist_ok=True); work = B / "cine" / game; work.mkdir(parents=True, exist_ok=True)
+    if not FROZEN: run(["gcc", "-O3", "-march=native", "-o", enc, ROOT / "tools/movie3ds/encode.c", "-lm"], "cine-compilar")
     todo = {}
     for p, at, n in files:  # (the same movie may be there more than once: the name is what tells them apart)
         if not p.upper().endswith(".PMF") or g["movies"] not in p: continue
@@ -284,16 +299,14 @@ def movies(game, iso, files, pc, out, jobs, step):
         if not made.exists():
             pmf = work / (name + ".pmf"); tmp = work / (name + ".tmp"); tmp.mkdir(exist_ok=True)
             with open(iso, "rb") as f: f.seek(at); pmf.write_bytes(f.read(n))
-            try:
-                run(["bash", ROOT / "tools/movie3ds/convert.sh", pc / "gow_rt_PC_TOOLS", enc, pmf, tmp, 400, g["tracks"]], "cine-" + Path(p).stem)
-                os.replace(tmp / name, made)
+            try: convert(rt, enc, pmf, tmp, made, g["tracks"], "cine-" + Path(p).stem)
             except Problem as e:
                 with lock: failed.append(f"{p}: {e}")
             pmf.unlink(); shutil.rmtree(tmp, ignore_errors=True)
         if made.exists() and not ((out / name).exists() and same(made, out / name)): put(made, out / name)
         with lock: done[0] += 1; step(f"  cinemática {done[0]} de {len(todo)}")
     with ThreadPoolExecutor(jobs) as ex: list(ex.map(one, sorted(todo.items(), key=lambda x: -x[1][2])))
-    font = next((f for f in ("/usr/share/fonts/opentype/urw-base35/P052-Bold.otf", "/usr/share/fonts/urw-base35/P052-Bold.otf") if Path(f).exists()), None)
+    font = next((f for f in (KIT / "fuentes/P052-Bold.otf", "/usr/share/fonts/opentype/urw-base35/P052-Bold.otf", "/usr/share/fonts/urw-base35/P052-Bold.otf") if Path(f).exists()), None)
     if game == "UCES01401" and font:
         run([*PY, ROOT / "tools/movie3ds/subs.py", iso, work, font], "cine-subtitulos"); put(work / "subs.bin", out / "subs.bin")
     if failed: say(f"  {len(failed)} cinemáticas no se han podido convertir; el juego las saltará. Registros en {B / 'logs'}")
@@ -301,13 +314,13 @@ def movies(game, iso, files, pc, out, jobs, step):
 def install(iso, out, with_movies=True, only_program=False, jobs=None, step=say):
     iso, out = Path(iso).expanduser().resolve(), Path(out).expanduser().resolve()
     jobs = jobs or max(1, min(os.cpu_count() or 1, 8))
-    if FROZEN: unpack(); with_movies = False  # (converting movies needs tools that are only made on Linux)
+    if FROZEN: unpack()
     if not iso.is_file(): raise Problem(f"No encuentro {iso}")
     game, files = identify(iso); dkp = check(); g = GAMES[game]; dst = out / "3ds" / g["dir"]
     step(f"{g['name']} ({game})")
     out.mkdir(parents=True, exist_ok=True)
     disc = dst / g["iso"]; need = 0 if only_program or (disc.exists() and disc.stat().st_size == iso.stat().st_size) else iso.stat().st_size
-    if shutil.disk_usage(out).free < need + (400 if with_movies and not only_program else 60) * MB: raise Problem(f"No hay sitio en {out}: hacen falta unos {need // MB + 400} MB.")
+    if shutil.disk_usage(out).free < need + (700 if with_movies and not only_program else 60) * MB: raise Problem(f"No hay sitio en {out}: hacen falta unos {need // MB + 700} MB.")
     step("1/6 Herramientas para este equipo (la primera vez descarga código libre)"); pc = pc_tools(jobs)
     step("2/6 Traduciendo el juego desde tu ISO (un par de minutos)"); gen = translate(game, iso, files, pc, jobs)
     step("3/6 Compilando para la 3DS (varios minutos)"); app, cia = program(game, gen, dkp, jobs, step)
@@ -390,8 +403,8 @@ def window_windows():
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext
     dark, card, ink, soft = "#10141c", "#1c2330", "#f1f5f9", "#94a3b8"
-    w = tk.Tk(); w.title("PSP Recomp 3DS"); w.configure(bg=dark, padx=20, pady=16); w.columnconfigure(0, weight=1); w.rowconfigure(9, weight=1)
-    iso, out, only = tk.StringVar(), tk.StringVar(value=str(Path.home() / "Desktop/PSP Recomp 3DS")), tk.BooleanVar()
+    w = tk.Tk(); w.title("PSP Recomp 3DS"); w.configure(bg=dark, padx=20, pady=16); w.columnconfigure(0, weight=1); w.rowconfigure(10, weight=1)
+    iso, out, only, mov = tk.StringVar(), tk.StringVar(value=str(Path.home() / "Desktop/PSP Recomp 3DS")), tk.BooleanVar(), tk.BooleanVar(value=True)
     def label(row, text, size=10, color=ink, bold=False):
         tk.Label(w, text=text, font=("Segoe UI", size, "bold" if bold else "normal"), bg=dark, fg=color, justify="left").grid(row=row, column=0, columnspan=2, sticky="w", pady=(6, 2))
     def pick(row, var, choose):
@@ -401,8 +414,9 @@ def window_windows():
     label(1, "God of War: Ghost of Sparta (UCES01401). Peace Walker (ULES01372) también, pero está mucho más verde.\nProbado solo en Old 3DS / Tested only on Old 3DS. Usa tu propia ISO / Use your own ISO.", 9, soft)
     label(2, "1. Tu ISO / Your ISO"); pick(3, iso, lambda: filedialog.askopenfilename(filetypes=[("PSP ISO", "*.iso")]))
     label(4, "2. Tarjeta SD o carpeta / SD card or folder"); pick(5, out, filedialog.askdirectory)
-    tk.Checkbutton(w, text="Solo actualizar el programa / Only update the program", variable=only, bg=dark, fg=ink, selectcolor=card, activebackground=dark, activeforeground=ink, font=("Segoe UI", 10)).grid(row=6, column=0, sticky="w", pady=6)
-    log = scrolledtext.ScrolledText(w, height=12, width=84, bg=card, fg="#e2e8f0", relief="flat", font=("Consolas", 9), state="disabled"); log.grid(row=9, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
+    for row, text, var in ((6, "Poner las cinemáticas (tarda más) / Include the movies (takes longer)", mov), (7, "Solo actualizar el programa / Only update the program", only)):
+        tk.Checkbutton(w, text=text, variable=var, bg=dark, fg=ink, selectcolor=card, activebackground=dark, activeforeground=ink, font=("Segoe UI", 10)).grid(row=row, column=0, sticky="w", pady=6)
+    log = scrolledtext.ScrolledText(w, height=12, width=84, bg=card, fg="#e2e8f0", relief="flat", font=("Consolas", 9), state="disabled"); log.grid(row=10, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
     todo = queue.Queue()
     def work(a):
         global say
@@ -420,9 +434,9 @@ def window_windows():
         w.after(150, look)
     def start():
         if not iso.get(): return messagebox.showerror("PSP Recomp 3DS", "Elige primero tu ISO. / Pick your ISO first.")
-        go.configure(state="disabled"); threading.Thread(target=work, args=((iso.get(), out.get(), False, only.get()),), daemon=True).start()
-    go = tk.Button(w, text="Crear / Build", command=start, relief="flat", bg="#2563eb", fg="white", font=("Segoe UI", 12, "bold"), padx=28, pady=6); go.grid(row=7, column=0, columnspan=2)
-    look(); w.parts = iso, out, only, go, log
+        go.configure(state="disabled"); threading.Thread(target=work, args=((iso.get(), out.get(), mov.get(), only.get()),), daemon=True).start()
+    go = tk.Button(w, text="Crear / Build", command=start, relief="flat", bg="#2563eb", fg="white", font=("Segoe UI", 12, "bold"), padx=28, pady=6); go.grid(row=8, column=0, columnspan=2)
+    look(); w.parts = iso, out, only, mov, go, log
     return w
 
 def main():

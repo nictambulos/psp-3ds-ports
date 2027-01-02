@@ -33,8 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-dejavu-core ca-certificates curl >/dev/null; cmake --version | head -1; which tar curl
-          python3 3ds/hacer_kit.py kit; du -sh kit
+          apt-get update -q; apt-get install -qy python3-pil ninja-build fonts-dejavu-core fonts-urw-base35 ca-certificates curl >/dev/null; cmake --version | head -1; which tar curl
+          python3 3ds/hacer_kit.py kit
+          mkdir kit/fuentes; cp /usr/share/fonts/opentype/urw-base35/P052-Bold.otf /usr/share/doc/fonts-urw-base35/copyright kit/fuentes  # (subtitles)
+          du -sh kit
       - uses: actions/upload-artifact@v5
         with: { name: kit, path: kit }
   exe:
@@ -58,6 +60,8 @@ jobs:
         run: |
           cd build/exe/bin; ls -la; set +e +o pipefail  # (without arguments they show how they are used and give an error)
           for t in makerom bannertool gow_disc; do PATH=/c/Windows/System32:/c/Windows ./$t.exe > out.txt 2>&1; echo "$t $?"; head -3 out.txt; [ -s out.txt ] || exit 1; done
+          PATH=/c/Windows/System32:/c/Windows ./decodifica.exe --movie-test nothing.pmf - > out.txt 2>&1; cat out.txt; grep "PSMF" out.txt || exit 1
+          head -c $((480 * 272 * 3 / 2 * 5)) /dev/zero > v.yuv; PATH=/c/Windows/System32:/c/Windows ./cine.exe - v.gmv 400 < v.yuv > out.txt 2>&1; cat out.txt; rm v.yuv v.gmv; grep "5 pictures" out.txt || exit 1
           echo | PATH=/c/Windows/System32:/c/Windows ./musica.exe nothing.iso; r=$?; echo "musica $r"; rm -f out.txt; [ $r -lt 100 ]
       - name: The .exe starts, and each of its steps does
         run: |

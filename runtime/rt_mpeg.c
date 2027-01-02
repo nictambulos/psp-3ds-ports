@@ -28,6 +28,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "rt_at3dec.h"
 #include "rt_frames.h"
@@ -763,8 +767,10 @@ void rt_mpeg_report(void) {
 
 /* --movie-test: demuxes and decodes a .pmf file through the code above, without the game.
  * Writes out.yuv (I420 pictures, for comparison with ffmpeg), out.wav (the ATRAC3+ channel,
- * 44.1 kHz stereo) and PNGs of the pictures converted as sceMpegAvcDecode does (every 300th). */
+ * 44.1 kHz stereo) and PNGs of the pictures converted as sceMpegAvcDecode does (every 300th).
+ * out "-": only the pictures, to the standard output; "+FILE.wav": only the sound, to that file. */
 int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
+    const int only_video = !strcmp(out, "-"), only_audio = out[0] == '+';
     size_t size = 0;
     uint8_t *file = rt_read_file(pmf, &size);
     if (!file || size < 2048 || be32(file) != 0x50534D46u) { fprintf(stderr, "rt: %s is not a PSMF file\n", pmf); return 1; }
@@ -778,12 +784,15 @@ int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
     m->vscan = 4;
     char path[1024];
     snprintf(path, sizeof(path), "%s.yuv", out);
-    FILE *fy = fopen(path, "wb");
-    snprintf(path, sizeof(path), "%s.wav", out);
-    FILE *fw = fopen(path, "wb");
-    if (!fy || !fw) { fprintf(stderr, "rt: cannot write %s.*\n", out); return 1; }
+#ifdef _WIN32
+    if (only_video) _setmode(_fileno(stdout), _O_BINARY);
+#endif
+    FILE *fy = only_video ? stdout : only_audio ? NULL : fopen(path, "wb");
+    snprintf(path, sizeof(path), "%s%s", out + only_audio, only_audio ? "" : ".wav");
+    FILE *fw = only_video ? NULL : fopen(path, "wb");
+    if ((!fy && !only_audio) || (!fw && !only_video)) { fprintf(stderr, "rt: cannot write %s.*\n", out); return 1; }
     uint8_t wav[44] = { 0 };
-    fwrite(wav, 1, 44, fw);
+    if (fw) fwrite(wav, 1, 44, fw);
     uint8_t *rgba = (uint8_t *)calloc(480 * 272, 4);
     int16_t pcm[4096 * 2];
     uint32_t samples = 0, with_pts = 0, apts = 0;
@@ -793,11 +802,11 @@ int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
         if (v) {
             if (m->vau_pts != NO_TS) { with_pts++; if (first_vpts == NO_TS) first_vpts = m->vau_pts; }
             RtH264Pic pic;
-            if (decode_video(m, &pic)) {
+            if (fy && decode_video(m, &pic)) {
                 for (int y = 0; y < pic.height; y++) fwrite(pic.y + (size_t)y * pic.stride_y, 1, (size_t)pic.width, fy);
                 for (int y = 0; y < (pic.height + 1) / 2; y++) fwrite(pic.u + (size_t)y * pic.stride_uv, 1, (size_t)(pic.width + 1) / 2, fy);
                 for (int y = 0; y < (pic.height + 1) / 2; y++) fwrite(pic.v + (size_t)y * pic.stride_uv, 1, (size_t)(pic.width + 1) / 2, fy);
-                if (m->video_frames % 300 == 1 && pic.width <= 480 && pic.height <= 272) {
+                if (!only_video && m->video_frames % 300 == 1 && pic.width <= 480 && pic.height <= 272) {
                     for (int y = 0; y < pic.height; y++) yuv_row(&pic, y, pic.width, PIX_8888, rgba + (size_t)y * 480 * 4);
                     snprintf(path, sizeof(path), "%s_%05u.png", out, m->video_frames);
                     rt_frames_write_png_rgba(path, rgba);
@@ -805,7 +814,7 @@ int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
             }
         }
         /* audio as far as the video went (the game keeps both going) */
-        while (m->have_aau || next_audio_au(m)) {
+        while (fw && (m->have_aau || next_audio_au(m))) {
             a = 1;
             if (m->aau_pts != NO_TS) { apts++; if (first_apts == NO_TS) first_apts = m->aau_pts; }
             int n = decode_audio(m, pcm);
@@ -814,6 +823,12 @@ int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
             if (v) break;
         }
         if (!v && !a) break;
+    }
+    if (only_video) {  /* (nothing else may go to the standard output) */
+        const int bad = fflush(stdout) || ferror(stdout) || !m->video_frames;
+        fprintf(stderr, "[mpeg] %s: %dx%d, %u pictures, %u decode errors\n", pmf, m->width, m->height, m->video_frames, m->errors);
+        mpeg_free(m); free(m); free(rgba); free(file);
+        return bad;
     }
     uint32_t bytes = samples * 4;
     memcpy(wav, "RIFF", 4); uint32_t riff = 36 + bytes; memcpy(wav + 4, &riff, 4);
@@ -825,7 +840,7 @@ int rt_mpeg_test(const char *pmf, const char *out, int audio_ch) {
     fseek(fw, 0, SEEK_SET);
     fwrite(wav, 1, 44, fw);
     fclose(fw);
-    fclose(fy);
+    if (fy) fclose(fy);
     printf("[mpeg] %s: %dx%d, %u pictures (%u with a PTS, first %lld), %u audio frames on channel %d (%u with a PTS, first %lld), "
            "%.2f s of sound, %u decode errors\n", pmf, m->width, m->height, m->video_frames, with_pts, (long long)first_vpts,
            m->audio_frames, audio_ch, apts, (long long)first_apts, samples / 44100.0, m->errors);

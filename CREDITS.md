@@ -41,7 +41,7 @@ OpenH264 implementa H.264, que puede estar sujeto a patentes en algunos países.
 
 ## Fuentes tipográficas
 - `runtime/rt_font_data.h` es un mapa de bits de **DejaVu Sans Bold** (licencia de Bitstream Vera y DejaVu).
-- Los subtítulos de las cinemáticas se dibujan en tu equipo con **P052** de URW++, si está instalada.
+- Los subtítulos de las cinemáticas se dibujan en tu equipo con **P052** de URW++ (AGPL-3.0 con excepción para documentos), que va dentro del `.exe`; en Linux, si está instalada.
 
 ## Herramientas y referencias
 [Azahar](https://github.com/azahar-emu/azahar), [Luma3DS](https://github.com/LumaTeam/Luma3DS), [3dbrew](https://www.3dbrew.org)

@@ -72,8 +72,8 @@ Capturas de la imagen que dibuja el port, hechas en el emulador Azahar (no son f
 3. Copia la carpeta `3ds` a la raíz de la SD.
 
 - Traduce y compila el juego en tu PC con un compilador propio. Tarda varios minutos.
-- No convierte las cinemáticas: el juego las salta. Para tenerlas hace falta Linux, o `instalar.bat JUEGO.iso movies`, que usa
-  Ubuntu dentro de Windows (WSL2).
+- También convierte las cinemáticas, con subtítulos en God of War. Es lo que más tarda: puedes quitar la casilla y el juego las salta.
+  Si instalaste una versión que no las ponía, crea el juego otra vez en la misma carpeta y copia `videos/` a la SD.
 - El programa no está firmado, así que Windows puede avisar. Su código es este mismo repo y lo fabrica
   [GitHub](.github/workflows/exe.yml), a la vista.
 - Trabaja en `C:/psp-3ds-ports`, que ocupa varios GB mientras compila. Puedes borrarla al acabar.
@@ -198,7 +198,7 @@ built for the 3DS, over a runtime that stands in for the PSP.
 - **No game content here**, and no ready-made binaries. `./instalar.py` asks for **your own ISO** and builds the `.3dsx`, the
   `.cia` and the SD folder on your PC.
   **On Windows:** run [PSP-Recomp-3DS.exe](https://github.com/nictambulos/psp-3ds-ports/releases/latest/download/PSP-Recomp-3DS.exe).
-  Everything is inside: no Python, Ubuntu or devkitPro to install. Experimental, and it leaves the movies out. Do not share what it makes: it contains the game's code.
+  Everything is inside: no Python, Ubuntu or devkitPro to install. Experimental. It converts the movies too, which takes the longest: untick them to leave them out. Do not share what it makes: it contains the game's code.
 - **AI use:** Claude (Anthropic), through Claude Code, did the technical work, and other AI assistants took part. I directed it
   and tested on my console.
 - Based on **[gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp)** by DrummingBird1, and published under the same

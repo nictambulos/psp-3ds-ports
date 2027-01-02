@@ -1,5 +1,13 @@
 # Cambios / Changes
 
+## v0.4-beta (2 de enero de 2027)
+
+- **El instalador de Windows ya pone las cinemáticas** de los dos juegos, con los subtítulos de God of War. Antes las dejaba fuera y el
+  juego las saltaba. Es lo que más tarda; hay una casilla para quitarlas.
+
+**English.** The Windows installer now converts the movies of both games, with God of War's subtitles. It used to leave them out.
+It is the longest step; there is a box to untick.
+
 ## v0.3-beta (1 de enero de 2027)
 
 **God of War: Ghost of Sparta**

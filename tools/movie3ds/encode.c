@@ -7,6 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <immintrin.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include "gmv.h"
 
 #define SW 480
@@ -386,7 +390,10 @@ int main(int argc, char **argv) {
         tr[nt].id = atoi(argv[i]);
         load_track(&tr[nt++], strchr(argv[i], '=') + 1);
     }
-    FILE *in = fopen(argv[1], "rb"), *of = fopen(argv[2], "wb");
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
+    FILE *in = strcmp(argv[1], "-") ? fopen(argv[1], "rb") : stdin, *of = fopen(argv[2], "wb");
     if (!in || !of) { perror("encode"); return 1; }
     if (!strcmp(argv[3], "sound")) return other_sound(in, of, tr, nt, argv[2]);
     cur = calloc(1, sizeof(Pic)); old = calloc(1, sizeof(Pic)); ref = calloc(1, sizeof(Pic)); out = calloc(1, sizeof(Pic));

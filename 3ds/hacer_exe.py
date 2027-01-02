@@ -2,7 +2,7 @@
 Inside go Python, these sources, and the programs the installer runs. Nothing of any game."""
 import hashlib, io, os, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]; W = ROOT / "build/exe"; BIN = W / "bin"; REPO = W / "repo"
+ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT)); from instalar import STUB; W = ROOT / "build/exe"; BIN = W / "bin"; REPO = W / "repo"
 GET = {"makerom": ("https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-win_x86_64.zip", "88df4455e60556374e202d507f54ee03fac7493ec9554ab853157524b6d69db0"),
        "bannertool": ("https://github.com/carstene1ns/3ds-bannertool/releases/download/1.2.3/bannertool-1.2.3-windows.zip", "d0f277bd875e2ad411844378155d27afe124780fcccbd81d9a594e886e2dd3c4")}
 def run(*cmd): print(">", *cmd, flush=True); subprocess.run([str(c) for c in cmd], check=True, cwd=ROOT)
@@ -16,10 +16,11 @@ for name, (url, sha) in GET.items():
         if base == name + ".exe" or base.endswith(".dll"): (BIN / base).write_bytes(z.read(n))
         elif "license" in base: (BIN / f"{name}-{base}").write_bytes(z.read(n))
 stub = ROOT / "build/gen/PC_TOOLS"; stub.mkdir(parents=True, exist_ok=True)
-(stub / "stub.c").write_text("/* only the tools are built */\n")
-run("cmake", "-S", ROOT, "-B", W / "pc", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++", "-DGAME=PC_TOOLS", "-DGOW_WINDOW=OFF")
-run("cmake", "--build", W / "pc", "--target", "gow_disc", "at3_standalone")
-shutil.copy(W / "pc/gow_disc.exe", BIN)
+(stub / "stub.c").write_text(STUB)
+run("cmake", "-S", ROOT, "-B", W / "pc", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++", "-DGAME=PC_TOOLS", "-DGOW_WINDOW=OFF", "-DCMAKE_EXE_LINKER_FLAGS=-static")
+run("cmake", "--build", W / "pc", "--target", "gow_disc", "at3_standalone", "gow_rt")
+shutil.copy(W / "pc/gow_disc.exe", BIN); shutil.copy(W / "pc/gow_rt_PC_TOOLS.exe", BIN / "decodifica.exe")  # (decodes the movies)
+run("gcc", "-O3", "-static", "-o", BIN / "cine.exe", "tools/movie3ds/encode.c", "-lm")
 at3 = next((W / "pc").rglob("libat3_standalone.a")); shim = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/at3shim'}"]
 deps = next(p for p in (ROOT / "build").rglob("at3_decoders.h")).parent
 run("g++", "-O2", "-std=gnu++17", "-static", *shim, f"-I{deps}", f"-I{deps.parent}", "-o", BIN / "musica.exe", "tools/music3ds/convert.cpp", at3)
